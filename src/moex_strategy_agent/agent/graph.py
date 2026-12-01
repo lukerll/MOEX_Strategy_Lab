@@ -66,6 +66,20 @@ MODEL_UNAVAILABLE_BY_KIND = {
 }
 MODEL_UNAVAILABLE = MODEL_UNAVAILABLE_BY_KIND["other"] + _MODEL_TAIL
 
+_COUNT = {2: "две", 3: "три", 4: "четыре"}
+
+
+def cannot_run_text(errors: list[str]) -> str:
+    """Отказ посчитать: каждая причина отдельным предложением, без цепочек двоеточий."""
+    sents = []
+    for e in errors:
+        e = e.strip().rstrip(".;")
+        if e:
+            sents.append(e[0].upper() + e[1:] + ".")
+    head = "Посчитать пока не могу." if len(sents) < 2 else \
+        f"Посчитать пока не могу, мешают {_COUNT.get(len(sents), str(len(sents)))} вещи."
+    return " ".join([head, *sents, "Как поправите, сразу посчитаю."])
+
 
 def model_unavailable_text(kind: str) -> str:
     return MODEL_UNAVAILABLE_BY_KIND.get(kind, MODEL_UNAVAILABLE_BY_KIND["other"]) + _MODEL_TAIL
@@ -130,7 +144,7 @@ class Agent:
             if "времени" in str(e):
                 reply.flags.append("timeout")
             reply.text = (reply.text + "\n\n" if reply.text else "") + \
-                f"Остановился: исчерпан {e}. Сузьте запрос или повторите позже."
+                f"Остановился, исчерпан {e}. Сузьте запрос или повторите позже."
         except Exception as e:  # noqa: BLE001, агент отвечает честно, а не падает
             tracer.event("error", "unhandled", {"error": f"{e.__class__.__name__}: {e}"})
             reply.flags.append("internal_error")
@@ -167,7 +181,7 @@ class Agent:
         if verdict.blocked:
             reply.intent = "rejected"
             reply.text = "Пустое сообщение." if verdict.reason == "empty" else \
-                "Слишком длинное сообщение: опишите стратегию короче, до 2000 символов."
+                "Сообщение слишком длинное, опишите стратегию короче, до 2000 символов."
             return
         if verdict.trading:
             reply.intent, reply.text = "out_of_scope", TRADING_REFUSAL
@@ -200,8 +214,8 @@ class Agent:
                 reply.intent = "unsupported"
                 reply.flags.append("foreign_security")
                 what = "Криптовалюты" if scope["name"] == "криптовалюта" else scope["name"]
-                reply.text = (f"{what} на Мосбирже в основном режиме торгов нет, а котировки я беру только оттуда: "
-                              "это российские акции. Иностранные бумаги, индексы и криптовалюту проверить не смогу. "
+                reply.text = (f"{what} на Мосбирже в основном режиме торгов нет, а котировки я беру только оттуда, "
+                              "то есть российские акции. Иностранные бумаги, индексы и криптовалюту проверить не смогу. "
                               "Могу посчитать ту же идею на российской акции.")
                 state["_options"] = list(scope_guard.FOREIGN_OPTIONS)
             elif scope["kind"] == "unsupported":
@@ -210,15 +224,15 @@ class Agent:
                 if scope.get("offer"):
                     # замену предлагаем вопросом; согласие придёт следующей репликой вместе с этим диалогом
                     question, answer = scope["offer"]
-                    reply.text = f"Пока не умею: {scope['name']}. {question}"
+                    reply.text = f"{scope['name'][0].upper() + scope['name'][1:]} пока не поддерживаю. {question}"
                     state["_options"] = [answer]
                     if len(tickers) == 1:
                         state["draft"] = {"ticker": tickers[0]}
                     state["dialog"] = [{"role": "user", "content": verdict.text},
                                        {"role": "assistant", "content": reply.text}]
                 else:
-                    reply.text = (f"Пока не умею: {scope['name']}. Ближайшее, что могу посчитать: "
-                                  f"{scope['nearest']}. Что умею: {scope_guard.SUPPORTED_TEXT}.")
+                    reply.text = (f"{scope['name'][0].upper() + scope['name'][1:]} пока не поддерживаю. Ближайшее, что могу "
+                                  f"посчитать, это {scope['nearest']}. Вообще я понимаю {scope_guard.SUPPORTED_TEXT}.")
             else:
                 reply.intent = "clarify"
                 reply.flags.append("multi_request")
@@ -268,7 +282,7 @@ class Agent:
                                    {"role": "assistant", "content": reply.text}]
             else:
                 reply.text = (u.question or "Такую стратегию я пока не умею записать правилами.") + \
-                    f" Что умею: {scope_guard.SUPPORTED_TEXT}."
+                    f" Я понимаю {scope_guard.SUPPORTED_TEXT}."
         elif u.intent == "help":
             if state.get("last_intent") == "help":
                 # справка уже была: повторять её бесполезно, спрашиваем, что именно неясно
@@ -404,17 +418,18 @@ class Agent:
             errs = [f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()[:4]]
             tracer.event("node", "validate", {"ok": False, "errors": errs})
             reply.intent = "clarify"
-            reply.text = "Не получается собрать корректную спецификацию: " + "; ".join(errs) + "."
+            # техническая причина в trace, человеку понятный текст
+            reply.text = ("Не получилось собрать стратегию из этого описания. Опишите покупку и продажу иначе "
+                          "или возьмите готовую стратегию, например SMA 20/50 или RSI 14 30/70.")
             return
         rep = validate_spec(spec, min_days=self.settings.get("data.min_period_days", 60),
-                            max_years=self.settings.get("data.max_period_years", 15))
+                            max_years=self.settings.get("data.max_period_years", 30))
         tracer.event("node", "validate", {"ok": rep.ok, "errors": rep.errors, "assumptions": rep.assumptions})
         if not rep.ok:
             # в черновике остаётся только то, что было правильно: ошибка не должна залипать
             state["draft"] = {k: v for k, v in merged.items() if k not in rep.bad_fields}
             reply.intent = "clarify"
-            reply.text = "Стратегию в таком виде проверить нельзя: " + "; ".join(rep.errors) + \
-                ". Поправьте, и я сразу посчитаю."
+            reply.text = cannot_run_text(rep.errors)
             reply.blocks.append({"type": "clarify", "errors": rep.errors})
             return
         spec = rep.spec

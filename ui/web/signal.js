@@ -37,6 +37,7 @@
   .sg[data-state="success"] .sg-ball-glow { opacity: 1; }
 
   /* дыхание, антенна, блик на стекле, слежение за курсором, искры */
+  .sg .sg-hat { display: none; } html.season .sg .sg-hat { display: inline; }
   .sg .sg-ant { transform-origin: 112px 46px; animation: sg-sway 5.2s ease-in-out infinite; }
   .sg .sg-track { transition: transform .35s cubic-bezier(.22,1,.36,1); }
   .sg .sg-sheen { animation: sg-sheen 7s ease-in-out infinite; }
@@ -116,6 +117,12 @@
     <filter id="${u("glow")}" x="-60%" y="-60%" width="220%" height="220%">
       <feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
+    <linearGradient id="${u("hat")}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff6b6b"/><stop offset=".55" stop-color="#d7263d"/><stop offset="1" stop-color="#8f1224"/>
+    </linearGradient>
+    <radialGradient id="${u("fur")}" cx="40%" cy="30%" r="80%">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#eef3f2"/><stop offset="1" stop-color="#c9d6d3"/>
+    </radialGradient>
     <filter id="${u("soft")}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
     <clipPath id="${u("front")}"><rect x="0" y="108" width="220" height="100"/></clipPath>
     <clipPath id="${u("back")}"><rect x="0" y="0" width="220" height="108"/></clipPath>
@@ -149,6 +156,16 @@
       <ellipse cx="44" cy="106" rx="13" ry="20" fill="url(#${u("ear")})" stroke="#7affb4" stroke-opacity=".45" stroke-width="1.2"/>
       <ellipse cx="44" cy="106" rx="7" ry="12" fill="none" stroke="#7affb4" stroke-width="2.4" opacity=".85" filter="url(#${u("glow")})"/>
       <ellipse cx="180" cy="104" rx="7" ry="14" fill="url(#${u("ear")})" stroke="#7affb4" stroke-opacity=".3" stroke-width="1"/>
+    </g>
+
+    <!-- новогодняя шапка: видна только с классом season у <html> -->
+    <g class="sg-hat">
+      <path d="M60 66 C 58 42, 74 22, 100 16 C 112 13, 124 16, 134 24 C 120 22, 106 26, 96 36 C 84 48, 72 56, 60 66 Z" fill="#8f1224" opacity=".6"/>
+      <path d="M58 64 C 60 40, 80 22, 104 18 C 126 15, 142 30, 150 54 C 128 46, 96 50, 58 64 Z" fill="url(#${u("hat")})"/>
+      <path d="M104 18 C 86 18, 66 26, 50 40 C 46 44, 44 48, 46 50" fill="none" stroke="url(#${u("hat")})" stroke-width="13" stroke-linecap="round"/>
+      <path d="M90 30 C 104 24, 122 24, 136 32" fill="none" stroke="#ffffff" stroke-opacity=".18" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="44" cy="52" r="10" fill="url(#${u("fur")})"/>
+      <path d="M52 68 C 66 52, 116 40, 156 54 C 160 56, 160 63, 155 64 C 118 54, 72 64, 57 76 C 52 78, 48 72, 52 68 Z" fill="url(#${u("fur")})"/>
     </g>
 
     <!-- стеклянная лицевая панель -->

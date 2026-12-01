@@ -28,7 +28,7 @@ def create_backtest(spec: StrategySpec, session_id: str | None = None, with_news
                     svc: Services = Depends(services),
         scope: str | None = Depends(client_scope), client: str = Depends(current_client)) -> dict:
     rep = validate_spec(spec, min_days=svc.settings.get("data.min_period_days", 60),
-                        max_years=svc.settings.get("data.max_period_years", 15))
+                        max_years=svc.settings.get("data.max_period_years", 30))
     if not rep.ok:
         raise HTTPException(422, {"errors": rep.errors})
     sid = owned_session(svc.repo, session_id, client, create=True)

@@ -219,26 +219,26 @@ def validate_rules(rs: RuleSet) -> list[str]:
         if root is None:
             continue
         if depth(root) > 4:
-            errors.append(f"условие {name} слишком глубоко вложено")
+            errors.append(f"Условие {name} слишком глубоко вложено.")
         nodes = list(walk_conditions(root))
         if len(nodes) > 24:
-            errors.append(f"условие {name} слишком сложное: {len(nodes)} узлов")
+            errors.append(f"Условие {name} слишком сложное, в нём {len(nodes)} узлов.")
         for c in nodes:
             if isinstance(c, (Compare, Cross)) and isinstance(c.left, Const) and isinstance(c.right, Const):
-                errors.append("сравнение двух чисел не зависит от рынка")
+                errors.append("Сравнение двух чисел не зависит от рынка.")
             if isinstance(c, Cross) and (isinstance(c.left, Const) and isinstance(c.right, Const)):
-                errors.append("пересечение двух чисел невозможно")
+                errors.append("Два числа не могут пересечься.")
     for e in walk_exprs(rs):
         if isinstance(e, MACD) and e.fast >= e.slow:
-            errors.append("у MACD быстрый период должен быть меньше медленного")
+            errors.append("У MACD быстрый период должен быть меньше медленного.")
     if isinstance(rs.exit, Always) or (rs.exit is not None and any(isinstance(c, Always) for c in walk_conditions(rs.exit))):
-        errors.append("always в условии выхода продаёт на следующий день после покупки; выход через N дней "
-                      "записывается полем max_hold_days, а «держать до конца» значит exit: null")
+        errors.append("Always в условии выхода продаёт на следующий день после покупки. Выход через N дней "
+                      "записывается полем max_hold_days, а «держать до конца» значит exit null.")
     for fld, label in (("stop_loss_pct", "стоп-лосс"), ("take_profit_pct", "тейк-профит"),
                        ("trailing_stop_pct", "трейлинг-стоп")):
         v = getattr(rs, fld)
         if v is not None and 0 < v < 0.5:
-            errors.append(f"{label} {v:g}% слишком мал для дневных свечей: проценты пишутся числом, 7 значит 7%")
+            errors.append(f"{label.capitalize()} {v:g}% слишком мал для дневных свечей. Проценты пишутся числом, 7 значит 7%.")
     return errors
 
 

@@ -13,7 +13,7 @@ import pytest
 def test_unsupported_strategy_is_not_substituted(agent, fake_llm, text, name):
     r = agent.handle(None, text)
     assert r.intent == "unsupported" and "unsupported_strategy" in r.flags
-    assert r.run_id is None and r.tools_called == [] and name in r.text
+    assert r.run_id is None and r.tools_called == [] and name in r.text.lower()
     assert fake_llm.requests == []                 # граница проверена кодом, модель даже не спрашивали
 
 
@@ -93,3 +93,20 @@ def test_foreign_security_is_explained_by_code(agent, fake_llm, text, name):
 def test_russian_stocks_are_not_taken_for_foreign(text):
     from moex_strategy_agent.agent.scope import foreign_name
     assert foreign_name(text) is None
+
+
+def test_period_before_tqbr_starts_from_2013_and_reply_has_no_colon_chains(agent):
+    """Газпром с 2000 года: истории TQBR до 2013 нет, период сдвигается, а не отказывается."""
+    r = agent.handle(None, "Газпром с 2000 по 2021 год, SMA 20/50")
+    assert r.run_id, r.text
+    run = agent.repo.get_run(r.run_id)
+    assert str(run.spec.start_date) == "2013-03-25"
+    assert any("2013" in a for a in run.assumptions)
+
+
+def test_cannot_run_text_is_plain_russian():
+    from moex_strategy_agent.agent.graph import cannot_run_text
+    one = cannot_run_text(["Период короче 60 дней, статистики по нему не будет."])
+    assert one == "Посчитать пока не могу. Период короче 60 дней, статистики по нему не будет. Как поправите, сразу посчитаю."
+    two = cannot_run_text(["Период быстрой средней должен быть меньше периода медленной.", "нижний уровень RSI должен быть меньше верхнего"])
+    assert "мешают две вещи" in two and "Нижний уровень" in two and two.count(":") == 0

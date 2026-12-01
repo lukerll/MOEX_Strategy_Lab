@@ -97,6 +97,7 @@
     const a = r.assumptions || [];
     const per = a.find((x) => x.startsWith("период не указан")), cap = a.find((x) => x.startsWith("капитал не указан"));
     if (per || cap) warns.push(["", `${per && cap ? "Период и капитал" : per ? "Период" : "Капитал"} подставлен по умолчанию`]);
+    if (a.some((x) => x.includes("25 марта 2013"))) warns.push(["", "Котировки Мосбиржи есть с 25.03.2013, период начат с этой даты"]);
     return { main, risk, warns, line: verdictLine(r) };
   }
   // одна фраза над метриками: что получилось по деньгам и по риску, без чисел, которые и так ниже
@@ -467,7 +468,9 @@
         const last = i === list.length - 1;
         const dt = s.end ? `<span class="dt">${fmt((s.end - s.start) / 1000, 1)} с</span>` : "";
         const label = last && !s.end ? `<span class="shine">${esc(s.label)}</span>` : esc(s.label);
-        return `<li class="${last && !s.end ? "now" : "done"}"><span class="ic">${s.end ? '<svg><use href="#i-check"/></svg>' : '<span class="spin"></span>'}</span>${label}${dt}${last ? slowNote(s) : ""}</li>`;
+        const fx = `${s.shown ? "" : " enter"}${s.end && !s.ck ? " checked" : ""}`;
+        s.shown = true; if (s.end) s.ck = true;
+        return `<li class="${last && !s.end ? "now" : "done"}${fx}"><span class="ic">${s.end ? '<svg><use href="#i-check"/></svg>' : '<span class="spin"></span>'}</span>${label}${dt}${last ? slowNote(s) : ""}</li>`;
       }).join("") || `<li class="now"><span class="ic"><span class="spin"></span></span><span class="shine">Отправляю запрос</span></li>`;
     };
     draw();
@@ -536,7 +539,15 @@
     const kind = errorKind(reply);
     if (kind) renderError(d, kind, reply.text, opts.asked, reply.flags);
     else if (result) { d.dataset.run = result.run_id; d._ready = attachResult(d, result.run_id, reply, opts); }
-    else body.insertAdjacentHTML("beforeend", paras(reply.text || ""));
+    else {
+      const at = body.children.length;
+      body.insertAdjacentHTML("beforeend", paras(reply.text || ""));
+      if (!opts.restoring && window.Motion) [...body.children].slice(at).forEach((p) => Motion.reveal(p));
+    }
+    if (result && !opts.restoring && window.Motion) d._ready.then(() => {
+      d.querySelectorAll(".lead, .sub").forEach((p) => Motion.reveal(p, { max: 700 }));
+      d.querySelectorAll(".ap:not(.collapsed) .hero .hk .v").forEach((v) => Motion.countText(v));
+    });
     body.insertAdjacentHTML("beforeend", (reply.blocks || []).map((b) => confirmBlock(b, opts.restoring)).join(""));
     if (!opts.restoring) followIntent(reply);
   }
@@ -732,8 +743,9 @@
   const isFav = (runId) => state.favs.some((x) => x.run_id === runId);
   function refreshStars() {
     log.querySelectorAll(".ap[data-run] [data-star]").forEach((b) => {
-      const on = isFav(b.closest(".ap").dataset.run);
-      b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
+      const on = isFav(b.closest(".ap").dataset.run), was = b.classList.contains("on");
+      b.classList.toggle("on", on);
+      if (on && !was && window.Motion) Motion.burst(b); b.setAttribute("aria-pressed", String(on));
       b.setAttribute("aria-label", on ? "Убрать из избранного" : "Добавить в избранное"); b.title = b.getAttribute("aria-label");
       b.querySelector("use").setAttribute("href", on ? "#i-star-fill" : "#i-star");
     });
@@ -1364,6 +1376,8 @@
           <div class="set-row"><span>Фон</span>${chip("bg", "Фон")}</div>
           <div class="set-row"><span>Цвет текста</span>${chip("fg", "Цвет текста")}</div>
         </div>
+        <div class="look-card">${sw("swSeason", !!(window.Season && Season.isOn()), "Сезонные праздники",
+          "Снег, гирлянда и шапка у Signal. Сами включаются с 1 декабря по 14 января")}</div>
         <p class="set-note" id="lookNote"></p>`;
     },
     answers: (c) => `${row(`<span class="set-l">Объяснение результата<small>Коротко: два-три предложения. Подробно: разбор по годам и режимам рынка</small></span>`,
@@ -1442,6 +1456,7 @@
       };
       note();
       body.querySelectorAll("[data-theme-set]").forEach((b) => b.addEventListener("click", () => { setTheme(b.dataset.themeSet); redraw(); }));
+      $("swSeason").addEventListener("click", (e) => { if (window.Season) Season.set(flip(e)); });
       $("thPreset").addEventListener("change", (e) => { look.preset = e.target.value; look.colors = { dark: {}, light: {} }; saveLook(); applyTheme(); redraw(); });
       $("acMode").addEventListener("change", (e) => {
         if (e.target.value === "own") look.colors[m].accent = themeColors(m).accent; else delete look.colors[m].accent;
@@ -1462,7 +1477,7 @@
         closeCp(); setCol(i.dataset.hex, v, true); }));
       $("thCopy").addEventListener("click", async () => {
         const code = JSON.stringify({ msa_theme: 1, preset: look.preset, dark: themeColors("dark"), light: themeColors("light") });
-        try { await navigator.clipboard.writeText(code); toast("Код темы скопирован"); } catch (_) { toast("Браузер не дал доступ к буферу обмена"); } });
+        try { await navigator.clipboard.writeText(code); toast("Код темы скопирован"); if (window.Motion) Motion.copied($("thCopy")); } catch (_) { toast("Браузер не дал доступ к буферу обмена"); } });
       $("thImport").addEventListener("click", () => { const r = $("thPasteRow"); r.hidden = !r.hidden; if (!r.hidden) $("thPaste").focus(); });
       $("thPaste").addEventListener("keydown", (e) => {
         if (e.key !== "Enter") return;

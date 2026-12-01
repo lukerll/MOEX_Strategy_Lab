@@ -18,7 +18,7 @@ data:
   request_timeout_s: 15
   max_retries: 3
   min_period_days: 60    # меньше 60 торговых дней тестировать бессмысленно
-  max_period_years: 15
+  max_period_years: 30   # защита от слишком тяжёлого расчёта; на деле история TQBR начинается в 2013 году
 
 backtest:
   default_cash: 100000

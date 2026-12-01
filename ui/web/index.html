@@ -16,9 +16,11 @@
     if (v && v[t]) for (var k in v[t]) if (k.slice(0, 2) === "--") d.style.setProperty(k, v[t][k]);
     if (localStorage.getItem("msa_rail") === "1") d.classList.add("rail");
     var w = +localStorage.getItem("msa_side"); if (w >= 200 && w <= 420) d.style.setProperty("--side", w + "px");
-    if (localStorage.getItem("msa_signal") === "0") d.classList.add("no-signal"); } catch (e) { d.dataset.theme = "dark"; } })();
+    if (localStorage.getItem("msa_signal") === "0") d.classList.add("no-signal");
+    var s = localStorage.getItem("msa_season"), n = new Date(), auto = n.getMonth() === 11 || (n.getMonth() === 0 && n.getDate() <= 14);
+    if (s === "1" || (s === null && auto)) d.classList.add("season"); } catch (e) { d.dataset.theme = "dark"; } })();
 </script>
-<link rel="stylesheet" href="/static/app.css?v=50">
+<link rel="stylesheet" href="/static/app.css?v=52">
 </head>
 <body class="fresh">
 
@@ -147,7 +149,9 @@
 
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="/static/vendor/plotly.min.js"></script>
-<script src="/static/signal.js?v=50"></script>
-<script src="/static/app.js?v=50"></script>
+<script src="/static/motion.js?v=52"></script>
+<script src="/static/season.js?v=52"></script>
+<script src="/static/signal.js?v=52"></script>
+<script src="/static/app.js?v=52"></script>
 </body>
 </html>
