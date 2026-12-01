@@ -35,7 +35,7 @@
 | Состояние и память переживают перезапуск | SQLite: сессии, сообщения, запуски, избранное | `test_restart_keeps_sessions_and_research`, `test_state_survives_restart` |
 | HTTP API и запуск одной командой | FastAPI, `python -m moex_strategy_agent`, Docker | `tests/integration/test_api.py` |
 | Защита от prompt injection с демонстрацией атаки | Фильтр входа, очистка внешних текстов, отравленная новость в демо-ленте | `test_attack_is_stopped_before_the_model`, `test_news_injection_is_flagged_and_never_reaches_llm`, `test_injection_in_clarification_answer_is_blocked` |
-| Eval-набор от 15 сценариев с LLM-судьёй | 38 сценариев, `evals/run_evals.py --live` | Отчёты в `evals/reports/`, последний прогон 34 из 36 |
+| Eval-набор от 15 сценариев с LLM-судьёй | 38 сценариев, `evals/run_evals.py --live` | Отчёты в `evals/reports/`, последний прогон на GigaChat 1 декабря: 38 из 38 |
 | Трассировка и стоимость | `telemetry/tracing.py`, `/api/traces/{id}`, `/api/usage` | `test_usage_counts_model_calls` |
 | Смена провайдера конфигом | `configs/providers.yaml`, `MSA_PROVIDER` | `test_provider_fallback_chain` |
 
@@ -47,7 +47,7 @@
 | Дневные данные MOEX ISS с кешем | `data/moex_client.py` | `test_cache_merge` |
 | Бэктест без заглядывания в будущее | Сигнал по закрытию дня, сделка по открытию следующего | `test_no_lookahead_future_prices_do_not_change_past_decisions` |
 | Независимая проверка расчёта | `backtest/reference_engine.py`, сверка в `backtest/reconciliation.py` | `test_reconciliation_detects_injected_bug`, `test_verification_failure_is_not_hidden` |
-| Сравнение с «купить и держать» и слабые места | `analysis/diagnostics.py`: просадки, годы, режимы рынка, издержки, соседние параметры X
+| Сравнение с «купить и держать» и слабые места | `analysis/diagnostics.py`: просадки, годы, режимы рынка, издержки, соседние параметры | `test_benchmark_is_buy_and_hold_not_strategy`, `test_sensitivity_changes_shared_params_together`, `tests/unit/test_diagnostics.py` |
 | Новости рядом с движениями без причинности | `analysis/news_matching.py`, текст агента совпадение причиной не называет | `test_news_attach_to_price_event_with_coverage`, `test_google_cache_is_labelled` |
 | Агент не выдумывает числа и бумаги | Сверка чисел в объяснении, поиск тикера | `test_unknown_ticker_asks_instead_of_inventing`, `test_foreign_security_is_explained_by_code` |
 | Предупреждение, что это не инвестиционная рекомендация | Ответ агента, интерфейс, HTML-отчёт | Видно в каждом отчёте |
