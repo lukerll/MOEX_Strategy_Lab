@@ -106,7 +106,8 @@ class Agent:
         tracer = Tracer(self.repo, sid, self.settings.path("app.logs_dir"), listener=on_event)
         budget = Budget(**{k: self.settings.get(f"agent.{v}") for k, v in {
             "max_steps": "max_steps", "max_tool_calls": "max_tool_calls", "max_llm_calls": "max_llm_calls",
-            "max_tokens": "max_tokens_per_request", "max_cost_rub": "max_cost_rub_per_request"}.items()})
+            "max_tokens": "max_tokens_per_request", "max_cost_rub": "max_cost_rub_per_request",
+            "max_seconds": "max_seconds_per_request"}.items() if self.settings.get(f"agent.{v}") is not None})
         gateway = LLMGateway(self.settings, tracer, budget)
         brain: FallbackBrain = LLMBrain(gateway, self.settings) if gateway.has_llm else FallbackBrain()
         ctx = ToolContext(self.settings, self.market, self.news, self.repo, sid)
@@ -126,6 +127,8 @@ class Agent:
         except BudgetExceeded as e:
             tracer.event("budget", "exceeded", {"reason": str(e), **budget.snapshot()})
             reply.flags.append("budget_exceeded")
+            if "времени" in str(e):
+                reply.flags.append("timeout")
             reply.text = (reply.text + "\n\n" if reply.text else "") + \
                 f"Остановился: исчерпан {e}. Сузьте запрос или повторите позже."
         except Exception as e:  # noqa: BLE001, агент отвечает честно, а не падает
@@ -432,7 +435,8 @@ class Agent:
             if md.retryable:
                 reply.intent = "data_unavailable"
                 reply.flags.append("data_unavailable")
-                reply.text = (f"Не удалось получить котировки: {md.error}. Кеша за этот период нет, "
+                # техническая причина остаётся в trace, клиенту понятный текст без имён исключений
+                reply.text = ("Не удалось получить котировки: биржа не ответила. Кеша за этот период нет, "
                               "а придумывать цены я не буду. Чаще всего мешает VPN или сеть, которая не пускает "
                               "к iss.moex.com: скрипт scripts/check_moex.py покажет, на каком шаге рвётся связь. "
                               "Посчитать на демо-котировках можно, перезапустив сервис с флагом --demo.")
@@ -580,7 +584,8 @@ class Agent:
         for name, r in calls:
             if r.awaiting_confirmation:
                 p = self.repo.get_pending(r.action_id)
-                reply.pending_action = {"id": r.action_id, "tool": name, "description": p["description"]}
+                reply.pending_action = {"id": r.action_id, "tool": name, "args": p["args"],
+                                        "description": p["description"], "expires_at": p.get("expires_at")}
                 reply.blocks.append({"type": "confirm", "action_id": r.action_id, "text": p["description"]})
             elif not r.ok:
                 continue
@@ -598,12 +603,23 @@ class Agent:
     # ---------- подтверждение человеком ----------
 
     def confirm(self, action_id: str, approve: bool) -> dict[str, Any]:
+        """Решение человека по карточке. Код ошибки в поле code: not_found, stale или expired.
+
+        Действие забирается атомарно: из двух одновременных confirm выполнится один,
+        второй получит stale. Просроченная карточка ничего не запускает.
+        """
         p = self.repo.get_pending(action_id)
         if p is None:
-            return {"ok": False, "text": "Такого действия нет."}
+            return {"ok": False, "code": "not_found", "text": "Такого действия нет."}
         if p["status"] != "pending":
-            return {"ok": False, "text": f"Действие уже обработано: {p['status']}."}
+            return {"ok": False, "code": "stale", "text": f"Карточка устарела: действие уже обработано ({p['status']})."}
         tracer = Tracer(self.repo, p["session_id"], self.settings.path("app.logs_dir"))
+        if self.repo.is_expired(p):
+            self.repo.resolve_pending(action_id, "expired")
+            tracer.event("guardrail", "action_expired", {"action_id": action_id, "tool": p["tool"]})
+            return {"ok": False, "code": "expired", "text": "Срок карточки истёк, ничего не выполнено. Повторите запрос."}
+        if not self.repo.claim_pending(action_id):
+            return {"ok": False, "code": "stale", "text": "Карточка устарела: действие уже обработано."}
         if not approve:
             self.repo.resolve_pending(action_id, "rejected")
             tracer.event("guardrail", "action_rejected", {"action_id": action_id, "tool": p["tool"]})

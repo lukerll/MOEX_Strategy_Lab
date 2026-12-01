@@ -6,11 +6,11 @@ import queue
 import threading
 import time
 from datetime import datetime
-from typing import Iterator, Literal
+from typing import Any, Iterator, Literal
 
 import httpx
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -19,6 +19,7 @@ from ...agent.graph import MODEL_UNAVAILABLE_BY_KIND
 from ...agent.scope import scope_hint
 from ...llm.provider import LLMError, _net_kind, build_client
 from ...reporting.chat_export import build_chat_markdown
+from ..auth import current_client, owned_session
 from ..deps import Services, services
 
 router = APIRouter(prefix="/api", tags=["Диалог с агентом"])
@@ -43,18 +44,31 @@ def scope(text: str = Query("", max_length=4000)) -> dict:
 
 @router.post("/chat", summary="Сообщение агенту",
              description="Главный вход. Текст на русском, ответ целиком: что агент понял, результат бэктеста, объяснение и готовые подсказки. `session_id` связывает реплики в один диалог, без него начнётся новый.")
-def chat(body: ChatIn, svc: Services = Depends(services)) -> dict:
-    return svc.agent.handle(body.session_id, body.message, default_cash=body.initial_cash, style=body.style).to_dict()
+def chat(body: ChatIn, request: Request, svc: Services = Depends(services), client: str = Depends(current_client),
+         idempotency_key: str | None = Header(None, max_length=100)) -> Any:
+    from .sessions import _idempotent
+    sid = owned_session(svc.repo, body.session_id, client, create=True)
+
+    def run() -> tuple[int, dict]:
+        with request.app.state.locks.hold(sid):
+            return 200, svc.agent.handle(sid, body.message, default_cash=body.initial_cash, style=body.style).to_dict()
+
+    return _idempotent(svc, client, idempotency_key, f"chat:{sid}", run)
 
 
 @router.post("/chat/stream", summary="Сообщение агенту по шагам",
              description="То же, что «Сообщение агенту», но ответ приходит строками NDJSON: сначала этапы по мере их реального начала (`stage`), в конце весь ответ (`reply`). Так интерфейс показывает ход анализа.")
-def chat_stream(body: ChatIn, svc: Services = Depends(services)) -> StreamingResponse:
+def chat_stream(body: ChatIn, request: Request, svc: Services = Depends(services),
+                client: str = Depends(current_client)) -> StreamingResponse:
     """Тот же агент, но этапы приходят по мере реального начала: {"type":"stage"}... затем {"type":"reply"}.
 
     Интерфейс показывает «Получаю котировки», когда агент действительно за ними пошёл,
     а не по таймеру. Формат: NDJSON, одна строка на событие.
     """
+    sid = owned_session(svc.repo, body.session_id, client, create=True)
+    locks = request.app.state.locks
+    if not locks.try_acquire(sid):
+        raise HTTPException(409, "в этом диалоге уже идёт запрос, подождите ответа")
     q: queue.Queue = queue.Queue()
 
     def listener(kind: str, name: str, payload: dict) -> None:
@@ -63,9 +77,11 @@ def chat_stream(body: ChatIn, svc: Services = Depends(services)) -> StreamingRes
 
     def work() -> None:
         try:
-            q.put({"type": "reply", "reply": svc.agent.handle(body.session_id, body.message, on_event=listener, default_cash=body.initial_cash, style=body.style).to_dict()})
+            q.put({"type": "reply", "reply": svc.agent.handle(sid, body.message, on_event=listener, default_cash=body.initial_cash, style=body.style).to_dict()})
         except Exception as e:  # noqa: BLE001
             q.put({"type": "error", "error": f"{e.__class__.__name__}: {e}"})
+        finally:
+            locks.release(sid)
         q.put(None)
 
     threading.Thread(target=work, daemon=True).start()
@@ -82,14 +98,17 @@ def chat_stream(body: ChatIn, svc: Services = Depends(services)) -> StreamingRes
 
 @router.get("/sessions/{session_id}/messages", summary="История диалога",
              description="Все реплики сессии, действия, которые ждут подтверждения, и черновик стратегии, если уточнение не закончено.")
-def messages(session_id: str, svc: Services = Depends(services)) -> dict:
+def messages(session_id: str, svc: Services = Depends(services), client: str = Depends(current_client)) -> dict:
+    owned_session(svc.repo, session_id, client, create=False)
     return {"session_id": session_id, "messages": svc.repo.messages(session_id),
             "pending": svc.repo.open_pending(session_id), "state": svc.repo.get_state(session_id)}
 
 
 @router.get("/sessions/{session_id}/export.md", summary="Выгрузка диалога",
             description="Весь диалог в Markdown: реплики, распознанное намерение, кнопки ответа, итоги запусков и шаги агента. Удобно отдать другой модели на разбор.")
-def export_chat(session_id: str, svc: Services = Depends(services)) -> Response:
+def export_chat(session_id: str, svc: Services = Depends(services), client: str = Depends(current_client)) -> Response:
+    if svc.repo.session_info(session_id) is not None:      # пустой новый чат выгружается пустым, чужой отвечает 404
+        owned_session(svc.repo, session_id, client, create=False)
     return _chat_file(svc, session_id)
 
 
@@ -102,25 +121,52 @@ def _chat_file(svc: Services, session_id: str) -> Response:
 
 @router.post("/actions/{action_id}/confirm", summary="Подтвердить действие",
              description="Выполняет сохранение или удаление, которое агент подготовил и отложил до «Да» человека. Без этого вызова агент ничего не сохраняет и не удаляет.")
-def confirm(action_id: str, svc: Services = Depends(services)) -> dict:
+def confirm(action_id: str, svc: Services = Depends(services), client: str = Depends(current_client)) -> dict:
+    _own_action(svc, action_id, client)
     out = svc.agent.confirm(action_id, approve=True)
-    if not out["ok"] and "нет" in out["text"]:
-        raise HTTPException(404, out["text"])
+    _raise_for(out)
     return out
+
+
+def _own_action(svc: Services, action_id: str, client: str) -> None:
+    """Чужой номер действия выглядит как несуществующий: 404, ничего не выполняется."""
+    p = svc.repo.get_pending(action_id)
+    if p is None:
+        raise HTTPException(404, "действие не найдено")
+    try:
+        owned_session(svc.repo, p["session_id"], client, create=False)
+    except HTTPException:
+        raise HTTPException(404, "действие не найдено") from None
+
+
+def _raise_for(out: dict) -> None:
+    if out.get("code") == "not_found":
+        raise HTTPException(404, out["text"])
+    if out.get("code") in ("stale", "expired"):
+        raise HTTPException(409, out["text"])
 
 
 @router.post("/actions/{action_id}/reject", summary="Отклонить действие",
              description="Отменяет отложенное сохранение или удаление. Ничего не меняется.")
-def reject(action_id: str, svc: Services = Depends(services)) -> dict:
-    return svc.agent.confirm(action_id, approve=False)
+def reject(action_id: str, svc: Services = Depends(services), client: str = Depends(current_client)) -> dict:
+    _own_action(svc, action_id, client)
+    out = svc.agent.confirm(action_id, approve=False)
+    _raise_for(out)
+    return out
 
 
 @router.get("/traces/{trace_id}", summary="Трасса запроса",
              description="Каждый шаг агента: что понял, какие инструменты вызвал, сколько токенов, рублей и миллисекунд потратил. По ней видно, где модель, а где код.")
-def trace(trace_id: str, svc: Services = Depends(services)) -> dict:
+def trace(trace_id: str, svc: Services = Depends(services), client: str = Depends(current_client)) -> dict:
     events = svc.repo.get_trace(trace_id)
     if not events:
         raise HTTPException(404, "трасса не найдена")
+    sid = svc.repo.trace_session(trace_id)
+    if sid:
+        try:
+            owned_session(svc.repo, sid, client, create=False)
+        except HTTPException:
+            raise HTTPException(404, "трасса не найдена") from None
     return {"trace_id": trace_id, "events": events,
             "tokens": sum(e["tokens"] for e in events), "cost_rub": round(sum(e["cost_rub"] for e in events), 4),
             "latency_ms": sum(e["latency_ms"] for e in events if e["kind"] in ("llm", "tool"))}

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from ..analysis.diagnostics import diagnose
-from ..analysis.news_matching import find_price_events, match_news
+from ..analysis.news_matching import find_price_events, match_news, news_filter_on
 from ..analysis.sanity import entry_check
 from ..config import Settings
 from ..data.market_data import MarketData
@@ -105,7 +105,8 @@ def attach_news(result: BacktestResult, data: LoadedData, settings: Settings,
                      ticker=result.spec.ticker, event_dates=[e.date for e in events])
     result.events = match_news(events, raw, result.spec.ticker,
                                settings.get("news.window_days_before", 2),
-                               settings.get("news.window_days_after", 1))
+                               settings.get("news.window_days_after", 1),
+                               filter_injection=news_filter_on(settings))
     found = sum(1 for e in result.events if e.news)
     flagged = sum(1 for e in result.events for n in e.news if n.flagged_injection)
     parts = [f"аномальных дней: {len(events)}, с новостями рядом: {found}"]

@@ -30,8 +30,9 @@ def services(request: Request) -> Services:
     return request.app.state.services
 
 
-def get_run_or_404(svc: Services, run_id: str):
+def get_run_or_404(svc: Services, run_id: str, scope: str | None = None):
+    """Запуск по номеру. С токенами чужой запуск отвечает 404, как несуществующий."""
     res = svc.repo.get_run(run_id)
-    if res is None:
+    if res is None or (scope is not None and svc.repo.run_client(run_id) != scope):
         raise HTTPException(404, f"запуск {run_id} не найден")
     return res

@@ -135,6 +135,16 @@ class ToolContext:
     session_id: str
     loaded: dict[str, LoadedData] = field(default_factory=dict)   # run_id -> данные для новостей
 
+    @property
+    def client(self) -> str | None:
+        """Клиент сессии, если включены токены. Без токенов все запуски общие, как раньше."""
+        if not self.settings.get("app.client_tokens"):
+            return None
+        return self.repo.session_client(self.session_id) or "?"
+
+    def owns_run(self, run_id: str) -> bool:
+        return self.client is None or self.repo.run_client(run_id) == self.client
+
 
 class ToolError(Exception):
     def __init__(self, message: str, retryable: bool = False):
@@ -226,7 +236,8 @@ def t_news_events(ctx: ToolContext, a: RunIdArgs) -> Any:
 
 
 def t_history(ctx: ToolContext, a: HistoryArgs) -> Any:
-    return {"saved": ctx.repo.list_research(a.limit), "recent_runs": ctx.repo.list_runs(a.limit, ctx.session_id)}
+    return {"saved": ctx.repo.list_research(a.limit, ctx.client),
+            "recent_runs": ctx.repo.list_runs(a.limit, ctx.session_id)}
 
 
 def t_compare(ctx: ToolContext, a: CompareArgs) -> Any:
@@ -244,7 +255,7 @@ def t_save_research(ctx: ToolContext, a: SaveResearchArgs) -> Any:
 
 
 def t_clear_history(ctx: ToolContext, a: ClearHistoryArgs) -> Any:
-    return ctx.repo.clear_history()
+    return ctx.repo.clear_history(ctx.client)
 
 
 def t_delete_run(ctx: ToolContext, a: DeleteRunArgs) -> Any:
@@ -289,19 +300,19 @@ READ_TOOLS = {n for n, t in TOOLS.items() if t.kind == "read"}
 REACT_TOOLS = READ_TOOLS | {"find_news", "save_research", "delete_research"}
 
 
-def describe_action(tool: str, args: dict[str, Any], repo: Repository) -> str:
+def describe_action(tool: str, args: dict[str, Any], repo: Repository, client: str | None = None) -> str:
     if tool == "save_research":
         return f"Сохранить «{args.get('title')}» в раздел «Сохранённое»"
     if tool == "clear_history":
-        favs = len(repo.list_research(500))
+        favs = len(repo.list_research(500, client))
         return "Очистить историю запусков" + (f". Избранное ({favs}) останется" if favs else "")
     if tool == "delete_run":
         run = repo.get_run(args.get("run_id", ""))
         title = run.spec.title() if run else args.get("run_id")
-        in_fav = any(r["run_id"] == args.get("run_id") for r in repo.list_research(500))
+        in_fav = any(r["run_id"] == args.get("run_id") for r in repo.list_research(500, client))
         return f"Удалить из истории «{title}»" + (". Он также пропадёт из избранного" if in_fav else "")
     if tool == "delete_research":
-        res = {r["id"]: r["title"] for r in repo.list_research(500)}
+        res = {r["id"]: r["title"] for r in repo.list_research(500, client)}
         return f"Удалить из сохранённого «{res.get(args.get('research_id'), args.get('research_id'))}»"
     return f"{tool}({args})"
 
@@ -316,7 +327,7 @@ class ToolRunner:
     def _precheck(self, name: str, parsed: BaseModel) -> str:
         repo = self.ctx.repo
         if name == "delete_research":
-            ids = {r["id"] for r in repo.list_research(500)}
+            ids = {r["id"] for r in repo.list_research(500, self.ctx.client)}
             return "" if parsed.research_id in ids else f"исследования {parsed.research_id} нет в сохранённом"
         if name == "delete_run" and repo.get_run(parsed.run_id) is None:
             return f"запуск {parsed.run_id} не найден"
@@ -340,6 +351,13 @@ class ToolRunner:
             self.tracer.event("tool", name, {"args": args, "error": f"invalid args: {msg}"})
             return ToolResult(False, error=f"некорректные аргументы: {msg}")
 
+        # чужой запуск выглядит как несуществующий: номер из текста или от модели не открывает чужие данные
+        for field_name in ("run_id", "run_id_a", "run_id_b"):
+            rid = getattr(parsed, field_name, None)
+            if isinstance(rid, str) and not self.ctx.owns_run(rid):
+                self.tracer.event("guardrail", "foreign_run", {"tool": name, "run_id": rid})
+                return ToolResult(False, error=f"запуск {rid} не найден")
+
         if spec.kind == "action" and not confirmed:
             # нечего подтверждать, если объекта нет: проверяем до карточки, а не после
             missing = self._precheck(name, parsed)
@@ -348,7 +366,8 @@ class ToolRunner:
                 return ToolResult(False, error=missing)
             clean = parsed.model_dump(mode="json")
             aid = self.ctx.repo.create_pending(self.ctx.session_id, name, clean,
-                                               describe_action(name, clean, self.ctx.repo))
+                                               describe_action(name, clean, self.ctx.repo, self.ctx.client),
+                                               ttl_minutes=float(self.ctx.settings.get("agent.action_ttl_minutes", 15)))
             self.tracer.event("guardrail", "awaiting_confirmation", {"tool": name, "action_id": aid, "args": clean})
             return ToolResult(False, awaiting_confirmation=True, action_id=aid)
 

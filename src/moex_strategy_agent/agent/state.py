@@ -39,5 +39,28 @@ class AgentReply:
     suggestions: list[str] = field(default_factory=list)  # 2–3 следующих шага, понятных агенту
     provider: str = ""
 
+    ERROR_FLAGS = {"model_unavailable": "model_unavailable", "timeout": "timeout",
+                   "internal_error": "internal", "budget_exceeded": "step_limit"}
+
+    @property
+    def status(self) -> str:
+        """Вид ответа для клиента: answer, needs_confirmation или error. Текст модели клиент не разбирает."""
+        if self.error_code:
+            return "error"
+        return "needs_confirmation" if self.pending_action else "answer"
+
+    @property
+    def error_code(self) -> str | None:
+        for flag, code in self.ERROR_FLAGS.items():
+            if flag in self.flags:
+                return code
+        return None
+
     def to_dict(self) -> dict[str, Any]:
-        return self.__dict__.copy()
+        out = self.__dict__.copy()
+        out.update(status=self.status, request_id=self.trace_id)
+        if self.error_code:
+            out["code"] = self.error_code
+        if self.pending_action:
+            out["action"] = self.pending_action
+        return out

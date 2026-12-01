@@ -214,6 +214,7 @@ class Budget:
     max_llm_calls: int
     max_tokens: int
     max_cost_rub: float
+    max_seconds: float = 0.0          # 0: без лимита времени
     steps: int = 0
     tool_calls: int = 0
     llm_calls: int = 0
@@ -221,17 +222,24 @@ class Budget:
     cost_rub: float = 0.0
     started: float = field(default_factory=time.monotonic)
 
+    def check_time(self) -> None:
+        if self.max_seconds and time.monotonic() - self.started > self.max_seconds:
+            raise BudgetExceeded(f"лимит времени ({self.max_seconds:g} с)")
+
     def step(self) -> None:
         self.steps += 1
+        self.check_time()
         if self.steps > self.max_steps:
             raise BudgetExceeded(f"лимит шагов ({self.max_steps})")
 
     def tool(self) -> None:
+        self.check_time()
         self.tool_calls += 1
         if self.tool_calls > self.max_tool_calls:
             raise BudgetExceeded(f"лимит вызовов инструментов ({self.max_tool_calls})")
 
     def llm(self, tokens: int, cost: float) -> None:
+        self.check_time()
         self.llm_calls += 1
         self.tokens += tokens
         self.cost_rub += cost

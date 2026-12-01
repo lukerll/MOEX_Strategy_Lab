@@ -1,8 +1,10 @@
 /* MOEX Strategy Agent: один диалог, аналитика как продолжение ответа Signal.
    Постепенное раскрытие: итог и капитал сразу, остальное в «Подробной аналитике».
    Этапы работы приходят с сервера по мере реального начала, ничего не имитируется. */
-(() => {
+(async () => {
   "use strict";
+  // если на сервере включены токены, интерфейс сначала получает свой в cookie; без токенов ответ просто auth: false
+  await fetch("/ui/session", { method: "POST" }).catch(() => {});
 
   const $ = (id) => document.getElementById(id);
   const root = document.documentElement;

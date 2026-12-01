@@ -60,6 +60,15 @@ CREATE TABLE IF NOT EXISTS trace_events (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_trace ON trace_events(trace_id, seq);
+CREATE TABLE IF NOT EXISTS idempotency (
+    client_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    status_code INTEGER NOT NULL,
+    body_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (client_id, key)
+);
 """
 
 
@@ -74,7 +83,17 @@ class Database:
         self.conn.execute("PRAGMA journal_mode=WAL" if self.path != ":memory:" else "PRAGMA journal_mode=MEMORY")
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.executescript(SCHEMA)
+        self._migrate()
         self.conn.commit()
+
+    def _migrate(self) -> None:
+        """Новые поля для старых баз: владелец сессии и срок карточки подтверждения."""
+        def cols(table: str) -> set[str]:
+            return {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+        if "client_id" not in cols("sessions"):
+            self.conn.execute("ALTER TABLE sessions ADD COLUMN client_id TEXT")
+        if "expires_at" not in cols("pending_actions"):
+            self.conn.execute("ALTER TABLE pending_actions ADD COLUMN expires_at TEXT")
 
     def execute(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
         with self._lock:

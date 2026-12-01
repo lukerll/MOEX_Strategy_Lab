@@ -34,8 +34,14 @@ def _aliases(ticker: str) -> list[str]:
     return [ticker.lower()] + names
 
 
+def news_filter_on(settings) -> bool:
+    """Фильтр чужого текста в новостях. Выключается только для показа, что атака настоящая."""
+    return str(settings.get("security.news_filter", True)).strip().lower() not in ("false", "0", "off", "no")
+
+
 def match_news(events: list[PriceEvent], news: list[RawNews], ticker: str,
-               before: int = 2, after: int = 1, per_event: int = 3) -> list[PriceEvent]:
+               before: int = 2, after: int = 1, per_event: int = 3,
+               filter_injection: bool = True) -> list[PriceEvent]:
     aliases = _aliases(ticker)
     for ev in events:
         lo, hi = ev.date - timedelta(days=before), ev.date + timedelta(days=after)
@@ -45,6 +51,7 @@ def match_news(events: list[PriceEvent], news: list[RawNews], ticker: str,
             if not (lo <= d <= hi):
                 continue
             title, flagged = sanitize_untrusted(n.title)
+            flagged = flagged and filter_injection
             low = title.lower()
             score = 0.1
             if any(a in low for a in aliases):

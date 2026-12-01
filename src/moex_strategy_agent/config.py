@@ -20,6 +20,8 @@ ENV_OVERRIDES = {
     "MSA_DATA_MODE": ("data", "mode"),
     "MSA_DB_PATH": ("app", "db_path"),
     "MSA_API_KEY": ("app", "api_key"),
+    "MSA_CLIENT_TOKENS": ("app", "client_tokens"),
+    "MSA_NEWS_FILTER": ("security", "news_filter"),
     "MSA_REPORTS_DIR": ("app", "reports_dir"),
     "MSA_CACHE_DIR": ("data", "cache_dir"),
 }

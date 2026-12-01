@@ -5,7 +5,9 @@ app:
   db_path: data/agent.sqlite3
   reports_dir: reports
   logs_dir: logs
-  api_key: ""            # если задан, все /api/* требуют заголовок X-API-Key
+  api_key: ""            # старый вариант: один общий ключ в заголовке X-API-Key
+  client_tokens: ""      # токен:клиент через запятую; если задано, клиент берётся из Authorization: Bearer
+  ui_client: ui          # клиент, от имени которого работает веб-интерфейс (его токен выдаётся только с localhost)
   rate_limit_per_minute: 30
 
 data:
@@ -41,6 +43,11 @@ agent:
   max_llm_calls: 6
   max_tokens_per_request: 24000
   max_cost_rub_per_request: 10.0   # GigaChat-2-Max: формализация и текст обычно 2–4 ₽
+  max_seconds_per_request: 90      # время на весь запрос; вызов модели отдельно ограничен в providers.yaml
+  action_ttl_minutes: 15           # срок карточки подтверждения
   history_keep_messages: 8      # остальное сжимается в summary
   narrative_retries: 1          # Reflexion: одна попытка переписать текст с выдуманными числами
   formalize_repairs: 2          # сколько раз вернуть модели ошибки в правилах на исправление
+
+security:
+  news_filter: true      # фильтр чужого текста в новостях; false только чтобы показать, что атака настоящая

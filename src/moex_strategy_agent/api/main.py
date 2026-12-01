@@ -7,7 +7,10 @@ from __future__ import annotations
 import time
 from collections import defaultdict, deque
 
-from fastapi import FastAPI, Request
+import uuid
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,8 +19,21 @@ from ..config import ROOT, Settings, get_settings
 from ..data.demo_source import DEMO_UNIVERSE
 from ..agent.brain import LLMGateway
 from ..llm.account import Account
+from .auth import COOKIE, LOCAL_HOSTS, Auth, SessionLocks
 from .deps import build_services
-from .routes import backtests, chat, reports
+from .routes import backtests, chat, reports, sessions
+
+# код ошибки для программы по HTTP-статусу; текст для человека лежит в message
+ERROR_CODES = {400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 409: "conflict",
+               422: "validation", 429: "rate_limit", 500: "internal", 502: "upstream", 503: "unavailable"}
+
+
+def error_body(status: int, message, request_id: str | None = None, code: str | None = None) -> dict:
+    """Ошибка одного вида для всех endpoint. Поле detail оставлено для старых клиентов."""
+    text = message if isinstance(message, str) else (message.get("message") if isinstance(message, dict) and
+                                                      message.get("message") else str(message))
+    return {"status": "error", "code": code or ERROR_CODES.get(status, "error"), "message": text,
+            "request_id": request_id or "r_" + uuid.uuid4().hex[:10], "detail": message}
 
 WEB_DIR = ROOT / "ui" / "web"
 
@@ -77,16 +93,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                   docs_url=None, redoc_url=None)
     app.state.services = build_services(settings)
     app.state.account = Account(settings, LLMGateway._clients)
+    app.state.auth = auth = Auth(settings)
+    app.state.locks = SessionLocks()
     hits: dict[str, deque] = defaultdict(deque)
     limit = int(settings.get("app.rate_limit_per_minute", 30))
-    api_key = settings.get("app.api_key") or ""
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
         path = request.url.path
-        if path.startswith("/api/") and path not in ("/api/health",):
-            if api_key and request.headers.get("X-API-Key") != api_key:
-                return JSONResponse({"detail": "нужен заголовок X-API-Key"}, status_code=401)
+        protected = (path.startswith("/api/") and path != "/api/health") or path.startswith("/sessions")
+        if protected:
+            client = auth.client_of(request)
+            if client is None:
+                hint = "нужен заголовок X-API-Key" if request.headers.get("X-API-Key") is None and not \
+                    request.headers.get("Authorization") and settings.get("app.api_key") and \
+                    not settings.get("app.client_tokens") else "нужен заголовок Authorization: Bearer <токен>"
+                return JSONResponse(error_body(401, hint), status_code=401)
+            request.state.client_id = client
             if request.method == "POST":
                 ip = request.client.host if request.client else "?"
                 now = time.monotonic()
@@ -94,13 +117,53 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 while q and now - q[0] > 60:
                     q.popleft()
                 if len(q) >= limit:
-                    return JSONResponse({"detail": "слишком часто, подождите минуту"}, status_code=429)
+                    return JSONResponse(error_body(429, "слишком часто, попробуйте через минуту"), status_code=429)
                 q.append(now)
         return await call_next(request)
 
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
+        return JSONResponse(error_body(exc.status_code, exc.detail), status_code=exc.status_code,
+                            headers=getattr(exc, "headers", None))
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        errs = exc.errors()
+        first = errs[0] if errs else {}
+        where = ".".join(str(x) for x in first.get("loc", []) if x != "body")
+        body = error_body(422, f"поле {where}: {first.get('msg', 'неверное значение')}" if where else "запрос не прошёл проверку")
+        body["detail"] = [{k: v for k, v in e.items() if k in ("loc", "msg", "type")} for e in errs]
+        return JSONResponse(body, status_code=422)
+
+    @app.exception_handler(Exception)
+    async def unexpected(request: Request, exc: Exception) -> JSONResponse:
+        # stack trace остаётся в логе сервера, клиент получает номер запроса
+        rid = "r_" + uuid.uuid4().hex[:10]
+        import logging
+        logging.getLogger("moex_strategy_agent").exception("unhandled %s", rid)
+        return JSONResponse(error_body(500, "внутренняя ошибка сервиса", rid), status_code=500)
+
+    app.include_router(sessions.router)
     app.include_router(chat.router)
     app.include_router(backtests.router)
     app.include_router(reports.router)
+
+    @app.get("/health", tags=["Сервис"], summary="Сервис жив", description="Отвечает `ok`, если сервер запущен.")
+    def health_root() -> dict:
+        return {"status": "ok"}
+
+    @app.post("/ui/session", include_in_schema=False)
+    def ui_session(request: Request) -> JSONResponse:
+        """Токен для веб-интерфейса в cookie. Выдаётся только на этом же компьютере."""
+        if not auth.enabled:
+            return JSONResponse({"auth": False})
+        host = request.client.host if request.client else ""
+        if host not in LOCAL_HOSTS or not auth.ui_token:
+            return JSONResponse(error_body(403, "интерфейс открывается только на компьютере с сервером, "
+                                                "или добавьте токен клиента ui в MSA_CLIENT_TOKENS"), status_code=403)
+        resp = JSONResponse({"auth": True, "client": auth.ui_client})
+        resp.set_cookie(COOKIE, auth.ui_token, httponly=True, samesite="strict")
+        return resp
 
     @app.get("/docs", include_in_schema=False)
     def docs() -> HTMLResponse:
