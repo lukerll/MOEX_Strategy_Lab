@@ -342,7 +342,13 @@
         if (act === "chat") download(`/api/runs/${runId}/chat.md`);
         if (act === "fav" && await humanAction(() => api(`/api/runs/${runId}/save`, { method: "POST", body: JSON.stringify({ session_id: sid() }) }))) { await loadSide(); refreshStars(); }
         if (act === "unfav" && await humanAction(() => api(`/api/research/${favRec.id}/delete?session_id=${sid()}`, { method: "POST" }))) { await loadSide(); refreshStars(); }
-        if (act === "del" && await humanAction(() => api(`/api/runs/${runId}/delete?session_id=${sid()}`, { method: "POST" }))) { forgetRun(runId); loadSide(); }
+        if (act === "del" && await humanAction(() => api(`/api/runs/${runId}/delete?session_id=${sid()}`, { method: "POST" }))) {
+          // строка истории рассыпается в пыль, отчёт этого запуска в чате растворяется, потом обновляем список
+          const row = $("sideList")?.querySelector(`.side-item[data-run="${CSS.escape(runId)}"]`);
+          const panels = [...log.querySelectorAll(`.ap[data-run="${CSS.escape(runId)}"]`)];
+          await Promise.all([Motion.dust(row), ...panels.map(Motion.vanish)]);
+          forgetRun(runId); loadSide();
+        }
       } catch (err) { toast("Не удалось: " + err.message); }
     });
     el.querySelector("button").focus({ preventScroll: true });
@@ -1532,7 +1538,13 @@
     if (id === "data") $("chatExportBtn").addEventListener("click", () => download(`/api/sessions/${sid()}/export.md`));
     if (id === "data") $("clearBtn").addEventListener("click", async () => {
       try {
-        if (await humanAction(() => api(`/api/history/clear?session_id=${sid()}`, { method: "POST" }))) { state.runs.clear(); await loadSide(); closeDrawers(); newAnalysis(); }
+        if (await humanAction(() => api(`/api/history/clear?session_id=${sid()}`, { method: "POST" }))) {
+          closeDrawers();
+          // вся история рассыпается по очереди, сверху вниз
+          const rows = [...document.querySelectorAll(".side-item[data-run]")].slice(0, 30);
+          await Promise.all(rows.map((row, i) => Motion.dust(row, { delay: i * .07 })));
+          state.runs.clear(); await loadSide(); newAnalysis();
+        }
       } catch (err) { toast("Не удалось: " + err.message); }
     });
   }

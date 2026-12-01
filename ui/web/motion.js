@@ -159,5 +159,99 @@
     setTimeout(() => { if (use) use.setAttribute("href", was); btn.classList.remove("mcopied"); }, 1300);
   }
 
-  window.Motion = { reveal, countText, burst, copied, still };
+  // ---------- пыль: удалённая строка рассыпается, как от щелчка ----------
+  // Строку перерисовываем на холст: фон с её скруглением и каждый кусок текста её шрифтом и цветом.
+  // Каждый видимый пиксель с шагом в 2 px становится пылинкой своего цвета. Волна идёт слева направо,
+  // пылинки срываются вверх и вправо, крутятся в потоке и гаснут. Потом место строки схлопывается.
+  const opaque = (c) => c && c !== "transparent" && !/rgba?\([^)]*,\s*0\)$/.test(c);
+  function snapshot(el, r, dpr) {
+    const cv = document.createElement("canvas");
+    cv.width = Math.ceil(r.width * dpr); cv.height = Math.ceil(r.height * dpr);
+    const g = cv.getContext("2d"); g.scale(dpr, dpr);
+    const cs = getComputedStyle(el);
+    if (opaque(cs.backgroundColor)) {
+      g.fillStyle = cs.backgroundColor;
+      g.beginPath(); g.roundRect ? g.roundRect(0, 0, r.width, r.height, parseFloat(cs.borderTopLeftRadius) || 0) : g.rect(0, 0, r.width, r.height); g.fill();
+    }
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const t = walker.currentNode, txt = t.nodeValue.trim(); if (!txt) continue;
+      const p = t.parentElement, ps = getComputedStyle(p);
+      if (ps.visibility === "hidden" || ps.display === "none" || +ps.opacity === 0) continue;
+      const range = document.createRange(); range.selectNodeContents(t);
+      const box = range.getBoundingClientRect(); if (!box.width) continue;
+      g.font = `${ps.fontStyle} ${ps.fontWeight} ${ps.fontSize} ${ps.fontFamily}`;
+      if ("letterSpacing" in g && ps.letterSpacing !== "normal") g.letterSpacing = ps.letterSpacing;
+      g.fillStyle = ps.color; g.textBaseline = "middle";
+      g.fillText(txt, box.left - r.left, box.top - r.top + box.height / 2, box.width + 2);
+    }
+    return { cv, img: g.getImageData(0, 0, cv.width, cv.height) };
+  }
+  function dust(el, { delay = 0 } = {}) {
+    return new Promise((resolve) => {
+      if (!el || !el.isConnected) return resolve();
+      const r = el.getBoundingClientRect();
+      const collapse = () => {                                         // место под строкой схлопывается, соседи подтягиваются
+        const h = el.offsetHeight;
+        el.style.cssText += `;height:${h}px;overflow:hidden;transition:height .32s cubic-bezier(.4,0,.2,1),margin .32s,padding .32s`;
+        void el.offsetHeight;
+        el.style.height = "0px"; el.style.paddingTop = el.style.paddingBottom = "0px"; el.style.marginTop = el.style.marginBottom = "0px";
+        setTimeout(resolve, 340);
+      };
+      if (still() || !r.width || r.bottom < 0 || r.top > innerHeight) {
+        el.style.transition = "opacity .2s"; el.style.opacity = "0"; return setTimeout(collapse, 200);
+      }
+      const dpr = Math.min(devicePixelRatio || 1, 2), { cv: snap, img } = snapshot(el, r, dpr);
+      const PAD = 180, cv = document.createElement("canvas");             // холст шире строки: пыли есть куда лететь
+      cv.width = Math.ceil((r.width + PAD) * dpr); cv.height = Math.ceil((r.height + PAD) * dpr);
+      cv.style.cssText = `position:fixed;left:${r.left}px;top:${r.top - PAD}px;width:${r.width + PAD}px;height:${r.height + PAD}px;pointer-events:none;z-index:9999`;
+      const g = cv.getContext("2d"); g.scale(dpr, dpr);
+      // строка режется на клетки 2×2 px. Пока волна не дошла, клетка рисуется кусочком чёткого снимка,
+      // поэтому текст до распада не выглядит пиксельным; дошла — клетка становится пылинкой своего цвета
+      const parts = [], step = Math.max(1, Math.round(2 * dpr)), d = img.data, cell = step / dpr;
+      for (let y = 0; y < img.height; y += step) for (let x = 0; x < img.width; x += step) {
+        let best = -1, a = 0;
+        for (let yy = y; yy < Math.min(y + step, img.height); yy++) for (let xx = x; xx < Math.min(x + step, img.width); xx++) {
+          const i = (yy * img.width + xx) * 4; if (d[i + 3] > a) { a = d[i + 3]; best = i; }
+        }
+        if (a < 12) continue;
+        const px = x / dpr, py = y / dpr;
+        parts.push({ sx: x, sy: y, x: px, y: py + PAD, c: `rgba(${d[best]},${d[best + 1]},${d[best + 2]},${(a / 255).toFixed(2)})`,
+          t0: delay + (px / r.width) * .55 + Math.random() * .3,            // волна слева направо с рваным краем
+          vx: 30 + Math.random() * 90, vy: -(25 + Math.random() * 75), w: Math.random() * 6.28, s: 1.1 + Math.random() * .9, life: .7 + Math.random() * .6 });
+      }
+      document.body.appendChild(cv);
+      el.style.visibility = "hidden";
+      const start = performance.now();
+      const frame = (now) => {
+        const t = (now - start) / 1000; let alive = 0;
+        g.clearRect(0, 0, r.width + PAD, r.height + PAD);
+        for (const p of parts) {
+          const k = t - p.t0;
+          if (k < 0) { g.globalAlpha = 1; g.drawImage(snap, p.sx, p.sy, step, step, p.x, p.y, cell, cell); alive++; continue; }
+          if (k > p.life) continue;
+          alive++;
+          const e = k / p.life, drift = Math.sin(p.w + k * 6) * 10 * e;   // завихрение: пылинку раскачивает потоком
+          g.globalAlpha = (1 - e) * (1 - e);
+          g.fillStyle = p.c;
+          const sz = p.s * (1 - e * .6);
+          g.fillRect(p.x + p.vx * k + k * k * 40 + drift, p.y + p.vy * k - k * k * 30, sz, sz);
+        }
+        if (alive) requestAnimationFrame(frame); else { cv.remove(); collapse(); }
+      };
+      requestAnimationFrame(frame);
+    });
+  }
+  // отчёт в чате не дробим: в нём графики, их на холст не перенести; он коротко растворяется вверх
+  function vanish(el) {
+    return new Promise((resolve) => {
+      if (!el || !el.isConnected) return resolve();
+      if (still()) return resolve();
+      el.style.transition = "opacity .45s ease, filter .45s ease, transform .45s cubic-bezier(.4,0,.2,1)";
+      el.style.opacity = "0"; el.style.filter = "blur(6px)"; el.style.transform = "translateY(-8px) scale(.985)";
+      setTimeout(resolve, 460);
+    });
+  }
+
+  window.Motion = { reveal, countText, burst, copied, still, dust, vanish };
 })();
