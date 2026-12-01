@@ -601,7 +601,13 @@
       const panel = document.createElement("section"); panel.className = "ap"; panel.dataset.run = r.run_id; panel._r = r; panel._sugg = reply.suggestions || [];
       d.appendChild(panel);
       if (opts.collapsed) collapsePanel(panel); else expandPanel(panel, !opts.restoring);
-      if (!opts.restoring && d._mascot && worthCelebrating(r)) d._mascot.setState("success");
+      if (!opts.restoring && d._mascot) {
+        // лицо по результату: доллары за заметный выигрыш у держания, слеза за убыток
+        if (worthCelebrating(r)) {
+          d._mascot.setState("success");
+          if (r.metrics.total_return_pct >= 10) setTimeout(() => d._mascot.react("money", 2800), 350);
+        } else if (r.metrics.final_equity < s.initial_cash) d._mascot.react("sad", 2600);
+      }
       return true;
     } catch (e) {
       body.insertAdjacentHTML("beforeend", e.status === 404 ? `<p class="gone">Этот анализ удалён из истории.</p>`
@@ -638,6 +644,7 @@
     if (gen !== state.gen) { setBusy(false); return; }            // пользователь ушёл в новый анализ: ответ уже в истории
     d._stopThinking?.();
     d._mascot.setState(reply && !errorKind(reply) && reply.run_id ? "success" : "idle");
+    if (failed || (reply && errorKind(reply))) d._mascot.react("sad", 2600);
     const wasBottom = atBottom();
     if (reply) {
       state.sessionId = reply.session_id; localStorage.setItem("msa_session", reply.session_id);
@@ -760,7 +767,8 @@
     log.querySelectorAll(".ap[data-run] [data-star]").forEach((b) => {
       const on = isFav(b.closest(".ap").dataset.run), was = b.classList.contains("on");
       b.classList.toggle("on", on);
-      if (on && !was && window.Motion) Motion.burst(b); b.setAttribute("aria-pressed", String(on));
+      if (on && !was) { if (window.Motion) Motion.burst(b); b.closest(".msg")?._mascot?.react("love", 2400); }   // в избранное: сердечки
+      b.setAttribute("aria-pressed", String(on));
       b.setAttribute("aria-label", on ? "Убрать из избранного" : "Добавить в избранное"); b.title = b.getAttribute("aria-label");
       b.querySelector("use").setAttribute("href", on ? "#i-star-fill" : "#i-star");
     });
@@ -1843,7 +1851,17 @@
   }
 
   // =================== старт ===================
-  Signal.create($("introSignal"), { size: isMobile() ? 110 : 140 });
+  const introSg = Signal.create($("introSignal"), { size: isMobile() ? 110 : 140 });
+  // приветственный Signal: по клику перебирает лица, без дела засыпает, от движения просыпается с удивлением
+  {
+    const CLICK = ["love", "star", "wink", "money"]; let n = 0, sleepT = 0, asleep = false;
+    introSg.el.style.cursor = "pointer"; introSg.el.title = "Signal";
+    introSg.el.addEventListener("click", () => { asleep = false; introSg.react(CLICK[n++ % CLICK.length], 1800); });
+    const nap = () => { clearTimeout(sleepT); sleepT = setTimeout(() => { if (!$("intro").hidden && !document.hidden) { asleep = true; introSg.react("sleep", 0); } }, 40000); };
+    const wake = () => { if (asleep) { asleep = false; introSg.react("wow", 900); } nap(); };
+    ["pointermove", "keydown", "pointerdown"].forEach((ev) => document.addEventListener(ev, wake, { passive: true }));
+    nap();
+  }
   api("/api/config").then((c) => { if (c && c.llm_ready === false) $("llmOff").hidden = false; }).catch(() => {});
   let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { readTheme(); resizePlots(); syncToggle(); }, 180); });
   syncToggle();

@@ -85,8 +85,9 @@
     defs += `<linearGradient id="gs" x1="0" x2="1"><stop offset="0" stop-color="#173a24"/><stop offset=".45" stop-color="#3f7a52"/><stop offset="1" stop-color="#12301d"/></linearGradient>`;
     for (let i = 0; i < n; i++) {
       const x0 = i * step, x1 = x0 + step, mx = x0 + step / 2;
-      wire += ` Q ${mx} ${y0 + sag * 2} ${x1} ${y0}`;
-      awn += ` Q ${mx} ${y0 + sag * 2} ${x1} ${y0}`;
+      // плавная волна без изломов: у верхних и нижних точек касательная горизонтальная, стыков не видно
+      const seg = ` C ${x0 + step * .22} ${y0}, ${mx - step * .26} ${y0 + sag}, ${mx} ${y0 + sag} C ${mx + step * .26} ${y0 + sag}, ${x1 - step * .22} ${y0}, ${x1} ${y0}`;
+      wire += seg; awn += seg;
       const k = i % BULBS.length, by = y0 + sag, tilt = (i % 2 ? 1 : -1) * (5 + (i * 7) % 7);
       const t = (2.8 + ((i * 1.37) % 1.9)).toFixed(2), dl = ((i * 0.83) % 3).toFixed(2);
       bulbs += `<g class="lamp" data-i="${i}" transform="translate(${mx} ${by - .5}) rotate(${tilt})" style="--t:${t}s;--d:-${dl}s">
