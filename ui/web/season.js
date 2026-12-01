@@ -1,4 +1,4 @@
-/* Сезонные праздники: снег за интерфейсом, шапки снега на кнопках, гирлянда под верхней панелью.
+/* Сезонные праздники: снег за интерфейсом и гирлянда под верхней панелью.
    Шапку Signal рисует signal.js, здесь только включение. Всё держится на классе season у <html>:
    снимите класс, и оформление исчезнет без перезагрузки.
    По умолчанию включается само с 1 декабря по 14 января, выбор человека в настройках важнее. */
@@ -11,122 +11,226 @@
   const inSeason = (d = new Date()) => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 14);
   const stored = () => { try { return localStorage.getItem(KEY); } catch (_) { return null; } };
   const isOn = () => { const s = stored(); return s === null ? inSeason() : s === "1"; };
+  const light = () => root.dataset.theme === "light";
 
-  // ---------- стили ----------
-  // шапка снега: пологий сугроб с двумя каплями, белый с тонкой обводкой, чтобы читался и на светлом фоне
-  // плитка сугроба 40×12: волнистый верх, ровный низ, иногда капля. Повторяется по ширине кнопки без растяжения
-  const tile = (fill) => encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 12" width="40" height="12">
-    <path d="M0 6.5 C 3 3.2, 8 2.4, 13 4 C 18 1.4, 25 1.2, 29.5 3.8 C 33.5 2.2, 37.5 3, 40 6.5 L 40 9.6
-      C 35 9.8, 33 9.9, 30.6 9.8 C 30.2 11.6, 27.6 11.8, 27.2 9.8 L 9.8 9.9 C 7 10, 3 9.8, 0 9.6 Z" fill="${fill}"/></svg>`);
   const css = `
   .season-snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
   html.season .top, html.season .shell { position: relative; z-index: 1; }
+  html.season .top { z-index: 2; }
   html:not(.season) .season-snow, html:not(.season) .season-garland { display: none; }
 
-  /* шапка снега: ряд сугробов разного размера на общей подложке и две сосульки-капли */
-  html.season #newBtn::after, html.season .send::after, html.season .btn-mint::after, html.season .example::after {
-    content: ""; position: absolute; pointer-events: none; left: 10px; right: 10px; top: -6px; height: 12px; z-index: 2;
-    background: url("data:image/svg+xml,${tile("#f4f9fb")}") 0 0 / 40px 12px round;
-    border-radius: 8px 8px 3px 3px;
-    filter: drop-shadow(0 1px .6px rgba(30, 60, 80, .22)); opacity: .95; }
-  html.season[data-theme="dark"] #newBtn::after, html.season[data-theme="dark"] .send::after, html.season[data-theme="dark"] .btn-mint::after, html.season[data-theme="dark"] .example::after { opacity: .82; }
-  html.season[data-theme="light"] #newBtn::after, html.season[data-theme="light"] .send::after,
-  html.season[data-theme="light"] .btn-mint::after, html.season[data-theme="light"] .example::after {
-    filter: drop-shadow(0 0 .6px rgba(70, 105, 125, .55)) drop-shadow(0 1.5px 1px rgba(70, 105, 125, .18)); opacity: 1; }
-  html.season .send, html.season .btn-mint, html.season .example { position: relative; }
-  html.season .send::after { left: 5px; right: 5px; top: -5px; height: 10px; background-size: 28px 10px; }
-  html.season .example::after { left: 16px; right: auto; width: 38%; }
-  html.season .btn-mint::after { left: 8px; right: 8px; }
-  html.rail.season #newBtn::after { left: 7px; right: 7px; }
-  html.season .top { z-index: 2; }
+  /* гирлянда в духе американских C9: витой тёмно-зелёный провод, крупные стеклянные лампы на зелёных цоколях.
+     Шапка страницы продолжается до провода, поэтому её нижний край идёт фестонами, как навес. */
+  html.season .top { border-bottom-color: transparent; }
+  html.season .side-btn.primary { margin-top: 8px; }   /* лампы не задевают кнопку «Новый анализ» */
+  /* лента чата начинается ниже ламп, а прокрученный текст растворяется до гирлянды, а не режется фестонами */
+  html.season .feed { padding-top: 40px;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 16px, #000 44px);
+            mask-image: linear-gradient(to bottom, transparent 0, transparent 16px, #000 44px); }
+  .season-garland { position: absolute; left: 0; right: 0; top: calc(100% - 6px); height: 24px; pointer-events: none; z-index: 6; }
+  .season-garland svg { display: block; width: 100%; height: 24px; overflow: visible; }
+  .season-garland .awn { fill: var(--bg); }
+  .season-garland .awn-sh { fill: none; stroke: #000; stroke-opacity: .1; stroke-width: 3; filter: blur(2px); }
+  html[data-theme="dark"] .season-garland .awn-sh, html:not([data-theme]) .season-garland .awn-sh { stroke-opacity: .5; }
+  .season-garland .w0 { fill: none; stroke: #0f2418; stroke-width: 1.9; stroke-linecap: round; }
+  .season-garland .w1, .season-garland .w2 { fill: none; stroke: #2f5a3c; stroke-width: 1.1; stroke-dasharray: 2.6 2.6; stroke-linecap: round; }
+  .season-garland .w2 { stroke: #1f4029; stroke-dashoffset: 2.6; }
+  .season-garland .halo { mix-blend-mode: screen; animation: g-breathe var(--t, 3.4s) ease-in-out infinite; animation-delay: var(--d, 0s); }
+  html[data-theme="light"] .season-garland .halo { mix-blend-mode: normal; opacity: .45; animation-name: g-breathe-l; }
+  .season-garland .bulb { animation: g-bulb var(--t, 3.4s) ease-in-out infinite; animation-delay: var(--d, 0s); }
+  /* гирлянду можно выключить кликом: ловят клик только лампы и провод, шапка под ними остаётся рабочей */
+  .season-garland .hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
+  .season-garland .lamp { pointer-events: auto; cursor: pointer; }
+  /* выключенная лампа: поверх цветной проявляется серое стекло. Без CSS-фильтров, их Safari не применяет к частям SVG */
+  .season-garland .halo, .season-garland .dark { transition: opacity .35s ease; transition-delay: var(--w, 0ms); }
+  .season-garland .dark { opacity: 0; }
+  .season-garland.off .dark { opacity: 1; }
+  html[data-theme="dark"] .season-garland .dark, html:not([data-theme]) .season-garland .dark { fill: url(#goffd); }
+  .season-garland.off .halo { opacity: 0 !important; animation: none; }
+  @keyframes g-breathe { 0%, 100% { opacity: .85; } 50% { opacity: .35; } }
+  @keyframes g-breathe-l { 0%, 100% { opacity: .45; } 50% { opacity: .18; } }
+  @keyframes g-bulb { 0%, 100% { filter: none; } 50% { filter: brightness(.86) saturate(.9); } }
 
-  .season-garland { position: absolute; left: 0; right: 0; top: calc(100% - 9px); height: 26px; pointer-events: none; z-index: 6; overflow: visible; }
-  .season-garland svg { display: block; width: 100%; height: 26px; overflow: visible; }
-  .season-garland .gw { fill: none; stroke: var(--muted); stroke-opacity: .55; stroke-width: 1.2; }
-  .season-garland .gb { animation: sg-twinkle 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0; }
-  .season-garland .gb .glow { opacity: .55; }
-  @keyframes sg-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
-  @media (prefers-reduced-motion: reduce) { .season-garland .gb { animation: none; } }
-  @media (max-width: 760px) { .season-garland { top: calc(100% - 7px); } }
+  /* логотип-олень: рога над куполом и красный нос, как у Рудольфа; бычий рынок, только северный */
+  .brand .logo .lg-xmas { display: none; }
+  html.season .brand .logo .lg-xmas { display: inline; }
+  .lg-xmas .ant { fill: none; stroke: url(#lgAnt); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+  .lg-xmas .nose-glow { animation: lg-nose 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes lg-nose { 0%, 100% { opacity: .9; transform: scale(1); } 50% { opacity: .45; transform: scale(.8); } }
+  @media (prefers-reduced-motion: reduce) { .lg-xmas .nose-glow { animation: none; } }
+  html.season .brand .logo { margin-top: 6px; }
+  @media (prefers-reduced-motion: reduce) { .season-garland .halo, .season-garland .bulb { animation: none; } }
   `;
   const style = document.createElement("style");
   style.textContent = css;
   document.head.appendChild(style);
 
   // ---------- гирлянда ----------
-  const BULBS = ["#ff5a5f", "#ffcf5c", "#7affb4", "#6db8ff"];
+  // классические цвета американской гирлянды: красный, зелёный, синий, оранжевый, жёлтый
+  const BULBS = [["#ff5a4e", "#d4141f", "#6e0710"], ["#5cf08a", "#16a54a", "#05451c"], ["#6fb2ff", "#1f63e0", "#0a2a73"],
+                 ["#ffb259", "#f06a0a", "#7a2c02"], ["#ffe27a", "#f0b40c", "#7a5502"]];
   function garland(width) {
-    const step = 64, n = Math.max(2, Math.ceil(width / step)), sag = 7;
-    let d = "M0 2", bulbs = "";
+    const step = 72, n = Math.max(2, Math.ceil(width / step)), sag = 5, y0 = 1;
+    let wire = `M0 ${y0}`, awn = `M0 -2 L0 ${y0}`, defs = "", bulbs = "";
+    BULBS.forEach(([l, c, d], i) => {
+      // стекло: светится изнутри у цоколя, к кончику темнеет, по краю тонкий тёмный кант
+      defs += `<radialGradient id="gb${i}" cx="45%" cy="28%" r="80%"><stop offset="0" stop-color="#fff" stop-opacity=".95"/>
+        <stop offset=".2" stop-color="${l}"/><stop offset=".62" stop-color="${c}"/><stop offset="1" stop-color="${d}"/></radialGradient>
+        <radialGradient id="gh${i}"><stop offset="0" stop-color="${l}" stop-opacity=".75"/><stop offset=".45" stop-color="${c}" stop-opacity=".25"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
+    });
+    defs += `<radialGradient id="goff" cx="42%" cy="30%" r="80%"><stop offset="0" stop-color="#eef1f0"/><stop offset=".3" stop-color="#b9c1be"/>
+      <stop offset=".7" stop-color="#7d8784"/><stop offset="1" stop-color="#4a5250"/></radialGradient>
+      <radialGradient id="goffd" cx="42%" cy="30%" r="80%"><stop offset="0" stop-color="#c3cbc8"/><stop offset=".3" stop-color="#7f8986"/>
+      <stop offset=".7" stop-color="#4f5856"/><stop offset="1" stop-color="#2c3331"/></radialGradient>`;
+    defs += `<linearGradient id="gs" x1="0" x2="1"><stop offset="0" stop-color="#173a24"/><stop offset=".45" stop-color="#3f7a52"/><stop offset="1" stop-color="#12301d"/></linearGradient>`;
     for (let i = 0; i < n; i++) {
-      const x0 = i * step, x1 = x0 + step;
-      d += ` Q ${x0 + step / 2} ${2 + sag * 2} ${x1} 2`;
-      const bx = x0 + step / 2, by = 2 + sag;                       // лампочка в нижней точке провиса
-      const c = BULBS[i % BULBS.length], delay = ((i * 0.37) % 3.2).toFixed(2);
-      bulbs += `<g class="gb" style="animation-delay:-${delay}s">
-        <circle class="glow" cx="${bx}" cy="${by + 8}" r="7" fill="${c}" opacity=".35" filter="url(#sgBlur)"/>
-        <rect x="${bx - 2}" y="${by}" width="4" height="3" rx="1" fill="#6b7a80"/>
-        <ellipse cx="${bx}" cy="${by + 8}" rx="3.6" ry="5.2" fill="${c}"/>
-        <ellipse cx="${bx - 1.1}" cy="${by + 6}" rx="1" ry="1.8" fill="#fff" opacity=".7"/></g>`;
+      const x0 = i * step, x1 = x0 + step, mx = x0 + step / 2;
+      wire += ` Q ${mx} ${y0 + sag * 2} ${x1} ${y0}`;
+      awn += ` Q ${mx} ${y0 + sag * 2} ${x1} ${y0}`;
+      const k = i % BULBS.length, by = y0 + sag, tilt = (i % 2 ? 1 : -1) * (5 + (i * 7) % 7);
+      const t = (2.8 + ((i * 1.37) % 1.9)).toFixed(2), dl = ((i * 0.83) % 3).toFixed(2);
+      bulbs += `<g class="lamp" data-i="${i}" transform="translate(${mx} ${by - .5}) rotate(${tilt})" style="--t:${t}s;--d:-${dl}s">
+        <circle class="halo" cx="0" cy="9" r="13" fill="url(#gh${k})"/>
+        <path class="bulb" d="M-3.1 3.4 C -4.3 5.6, -3.6 10.2, 0 14.2 C 3.6 10.2, 4.3 5.6, 3.1 3.4 Z" fill="url(#gb${k})"/>
+        <path class="dark" d="M-3.1 3.4 C -4.3 5.6, -3.6 10.2, 0 14.2 C 3.6 10.2, 4.3 5.6, 3.1 3.4 Z" fill="url(#goff)"/>
+        <path d="M-1.6 5 C -2.2 7.4, -1.6 10, 0 12.2" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".7" stroke-linecap="round"/>
+        <path d="M1.4 5.6 C 1.9 7.6, 1.5 9.6, .5 11.2" fill="none" stroke="#000" stroke-opacity=".18" stroke-width=".6" stroke-linecap="round"/>
+        <rect x="-2.7" y="-.4" width="5.4" height="4.4" rx="1.1" fill="url(#gs)"/>
+        <path d="M-2.7 1.1 H2.7 M-2.7 2.5 H2.7" stroke="#0b2014" stroke-opacity=".6" stroke-width=".45"/>
+        <rect x="-2.2" y="-.1" width="1.2" height="3.8" rx=".5" fill="#fff" opacity=".18"/></g>`;
     }
-    return `<svg viewBox="0 0 ${width} 26" preserveAspectRatio="none" aria-hidden="true">
-      <defs><filter id="sgBlur" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="2.4"/></filter></defs>
-      <path class="gw" d="${d}"/>${bulbs}</svg>`;
+    awn += ` L${n * step} -2 Z`;
+    return `<svg viewBox="0 0 ${width} 24" preserveAspectRatio="none" aria-hidden="true"><defs>${defs}</defs>
+      <path class="awn-sh" d="${wire}"/><path class="awn" d="${awn}"/>
+      <path class="hit" d="${wire}"/><path class="w0" d="${wire}"/><path class="w1" d="${wire}"/><path class="w2" d="${wire}" transform="translate(0 .35)"/>${bulbs}</svg>`;
   }
   let gEl = null;
+  const LIGHTS = "msa_garland";
+  const lightsOn = () => { try { return localStorage.getItem(LIGHTS) !== "0"; } catch (_) { return true; } };
+  // лампы гаснут и зажигаются волной от места клика, как у настоящей гирлянды
+  function switchLights(fromX) {
+    const on = gEl.classList.contains("off");
+    gEl.querySelectorAll(".lamp").forEach((l) => {
+      const x = l.getBoundingClientRect().left;
+      l.style.setProperty("--w", `${Math.round(Math.abs(x - fromX) * 0.9)}ms`);
+    });
+    gEl.classList.toggle("off", !on);
+    gEl.title = on ? "Выключить гирлянду" : "Включить гирлянду";
+    try { localStorage.setItem(LIGHTS, on ? "1" : "0"); } catch (_) {}
+  }
   function drawGarland() {
     const top = document.querySelector(".top");
     if (!top) return;
-    if (!gEl) { gEl = document.createElement("div"); gEl.className = "season-garland"; top.appendChild(gEl); }
+    if (!gEl) {
+      gEl = document.createElement("div"); gEl.className = "season-garland"; top.appendChild(gEl);
+      gEl.classList.toggle("off", !lightsOn());
+      gEl.title = lightsOn() ? "Выключить гирлянду" : "Включить гирлянду";
+      gEl.addEventListener("click", (e) => { if (e.target.closest(".lamp, .hit")) switchLights(e.clientX); });
+    }
     gEl.innerHTML = garland(Math.round(top.clientWidth));
   }
 
   // ---------- снег ----------
+  // Хлопья заранее рисуются в маленькие картинки: мягкие диски трёх размеров и снежинки-кристаллы.
+  // Три слоя глубины: дальний мелкий и медленный, средний с кристаллами, ближний крупный и размытый.
   const canvas = document.createElement("canvas");
   canvas.className = "season-snow";
   canvas.setAttribute("aria-hidden", "true");
   const ctx = canvas.getContext("2d");
-  let flakes = [], raf = 0, w = 0, h = 0, last = 0;
+  let flakes = [], sprites = null, raf = 0, w = 0, h = 0, last = 0, clock = 0, spriteTheme = "";
 
+  function disc(r, blur, isLight) {
+    const s = Math.ceil((r + blur) * 2 + 4), c = document.createElement("canvas");
+    c.width = c.height = s;
+    const g = c.getContext("2d"), m = s / 2;
+    const grad = g.createRadialGradient(m, m, 0, m, m, r + blur);
+    const core = isLight ? "196,216,230" : "240,250,246";             // на светлой теме снег голубовато-серый, иначе его не видно
+    grad.addColorStop(0, `rgba(${core},1)`);
+    grad.addColorStop(Math.max(.05, r / (r + blur) * .7), `rgba(${core},.92)`);
+    grad.addColorStop(1, `rgba(${core},0)`);
+    if (isLight) { g.shadowColor = "rgba(90,125,155,.35)"; g.shadowBlur = 1.5; }
+    g.fillStyle = grad; g.beginPath(); g.arc(m, m, r + blur, 0, Math.PI * 2); g.fill();
+    return c;
+  }
+  function crystal(size, isLight) {
+    const s = Math.ceil(size * 2 + 6), c = document.createElement("canvas");
+    c.width = c.height = s;
+    const g = c.getContext("2d"), m = s / 2;
+    g.translate(m, m);
+    g.strokeStyle = isLight ? "rgba(150,185,212,.95)" : "rgba(236,250,244,.95)";
+    g.lineWidth = Math.max(.7, size / 9); g.lineCap = "round";
+    if (isLight) { g.shadowColor = "rgba(255,255,255,.9)"; g.shadowBlur = 1.5; }
+    else { g.shadowColor = "rgba(122,255,180,.35)"; g.shadowBlur = 3; }
+    for (let i = 0; i < 6; i++) {
+      g.save(); g.rotate(i * Math.PI / 3);
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -size);
+      const b = size * .55, l = size * .28;
+      g.moveTo(0, -b); g.lineTo(-l, -b - l); g.moveTo(0, -b); g.lineTo(l, -b - l);
+      g.moveTo(0, -size * .25); g.lineTo(-l * .6, -size * .25 - l * .6); g.moveTo(0, -size * .25); g.lineTo(l * .6, -size * .25 - l * .6);
+      g.stroke(); g.restore();
+    }
+    return c;
+  }
+  function makeSprites() {
+    const L = light();
+    spriteTheme = L ? "light" : "dark";
+    sprites = {
+      far: [disc(.7, .6, L), disc(1, .8, L)],
+      mid: [disc(1.4, 1, L), disc(1.8, 1.2, L)],
+      cry: [crystal(4.5, L), crystal(6, L), crystal(7.5, L)],
+      near: [disc(3.5, 5, L), disc(5, 7, L)],
+    };
+  }
+
+  const LAYERS = {
+    far: { share: .55, speed: [9, 15], alpha: [.35, .6], sway: [6, 12] },
+    mid: { share: .33, speed: [17, 28], alpha: [.55, .9], sway: [10, 22] },
+    near: { share: .12, speed: [34, 50], alpha: [.12, .26], sway: [16, 30] },
+  };
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function newFlake(layer, anywhere) {
+    const L = LAYERS[layer];
+    const isCrystal = layer === "mid" && Math.random() < .28;
+    const pool = isCrystal ? sprites.cry : sprites[layer];
+    return { layer, img: pool[(Math.random() * pool.length) | 0], cry: isCrystal,
+             x: Math.random() * w, y: anywhere ? Math.random() * h : -20,
+             v: rnd(...L.speed), a: rnd(...L.alpha), sw: rnd(...L.sway),
+             ph: Math.random() * Math.PI * 2, rot: Math.random() * Math.PI, spin: rnd(-.6, .6) };
+  }
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     w = innerWidth; h = innerHeight;
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const count = Math.round(Math.min(110, Math.max(30, (w * h) / 16000)));
-    flakes = Array.from({ length: count }, () => newFlake(true));
-    if (gEl || root.classList.contains("season")) drawGarland();
+    makeSprites();
+    const total = Math.round(Math.min(140, Math.max(40, (w * h) / 11000)));
+    flakes = [];
+    for (const [k, L] of Object.entries(LAYERS)) for (let i = 0; i < Math.round(total * L.share); i++) flakes.push(newFlake(k, true));
+    flakes.sort((a, b) => (a.layer === "far" ? 0 : a.layer === "mid" ? 1 : 2) - (b.layer === "far" ? 0 : b.layer === "mid" ? 1 : 2));
+    if (root.classList.contains("season")) drawGarland();
     if (still.matches) paint();
   }
-  function newFlake(anywhere) {
-    const r = 0.7 + Math.random() ** 2 * 2.4;                      // мелких больше, крупных мало
-    return { x: Math.random() * w, y: anywhere ? Math.random() * h : -6, r,
-             v: 12 + r * 14 + Math.random() * 8,                    // пикселей в секунду, крупные падают быстрее
-             a: 0.35 + Math.random() * 0.5, ph: Math.random() * Math.PI * 2, sw: 8 + Math.random() * 18 };
-  }
-  function color() { return root.dataset.theme === "light" ? "168, 196, 218" : "232, 246, 240"; }
   function paint() {
+    if ((light() ? "light" : "dark") !== spriteTheme) { makeSprites(); flakes.forEach((f) => { const p = f.cry ? sprites.cry : sprites[f.layer]; f.img = p[(Math.random() * p.length) | 0]; }); }
     ctx.clearRect(0, 0, w, h);
-    const c = color();
+    const wind = Math.sin(clock * .11) * .6 + Math.sin(clock * .047 + 1.3) * .4;     // медленные порывы ветра
     for (const f of flakes) {
-      const x = f.x + Math.sin(f.ph) * f.sw * 0.3;
-      if (f.r > 1.8) {                                              // крупные хлопья мягкие по краю
-        const g = ctx.createRadialGradient(x, f.y, 0, x, f.y, f.r * 1.8);
-        g.addColorStop(0, `rgba(${c}, ${f.a})`); g.addColorStop(.55, `rgba(${c}, ${f.a * .7})`); g.addColorStop(1, `rgba(${c}, 0)`);
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(x, f.y, f.r * 1.8, 0, Math.PI * 2); ctx.fill();
-      } else {
-        ctx.fillStyle = `rgba(${c}, ${f.a})`;
-        ctx.beginPath(); ctx.arc(x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
-      }
+      const x = f.x + Math.sin(f.ph) * f.sw * .5 + wind * f.sw * .6;
+      const fade = Math.min(1, (f.y + 20) / 80);                                    // появляются плавно сверху
+      ctx.globalAlpha = f.a * fade;
+      const s = f.img.width;
+      if (f.cry) {
+        ctx.save(); ctx.translate(x, f.y); ctx.rotate(f.rot); ctx.drawImage(f.img, -s / 2, -s / 2); ctx.restore();
+      } else ctx.drawImage(f.img, x - s / 2, f.y - s / 2);
     }
+    ctx.globalAlpha = 1;
   }
   function tick(t) {
-    const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t;
+    const dt = Math.min(.05, (t - (last || t)) / 1000); last = t; clock += dt;
     for (let i = 0; i < flakes.length; i++) {
       const f = flakes[i];
-      f.y += f.v * dt; f.ph += dt * (0.6 + f.r * 0.15); f.x += Math.sin(f.ph) * 0.15;
-      if (f.y > h + 6) flakes[i] = newFlake(false);
+      f.y += f.v * dt; f.ph += dt * (.5 + f.v / 60); f.rot += f.spin * dt;
+      if (f.y > h + 20) flakes[i] = newFlake(f.layer, false);
     }
     paint();
     raf = requestAnimationFrame(tick);
@@ -139,10 +243,29 @@
   }
   function stop() { cancelAnimationFrame(raf); raf = 0; }
 
+
+  // ---------- логотип ----------
+  // рога растут из купола (верх купола около y 10 в координатах знака), нос сидит между свечами
+  const ANTLER = `M24 13 C 22 7, 18 3, 12 -2 M21.3 7.6 C 23.4 4.6, 24.6 1.6, 24.2 -2.4 M16.8 2.6 C 15.9 -.4, 16.2 -3.2, 17.6 -6 M22.6 10.4 C 19.8 9.4, 17.2 8.8, 14.4 9.2`;
+  function decorateLogo() {
+    const svg = document.querySelector(".brand .logo");
+    if (!svg || svg.querySelector(".lg-xmas")) return;
+    const ns = "http://www.w3.org/2000/svg";
+    const back = document.createElementNS(ns, "g"), front = document.createElementNS(ns, "g");
+    back.setAttribute("class", "lg-xmas"); front.setAttribute("class", "lg-xmas");
+    back.innerHTML = `<defs><linearGradient id="lgAnt" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#6b4022"/><stop offset=".55" stop-color="#9c6a3e"/><stop offset="1" stop-color="#c99a69"/></linearGradient>
+        <radialGradient id="lgNose" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffd0cc"/><stop offset=".25" stop-color="#ff4a4a"/><stop offset=".75" stop-color="#c8101c"/><stop offset="1" stop-color="#6e0610"/></radialGradient>
+        <radialGradient id="lgNoseG"><stop offset="0" stop-color="#ff3b3b" stop-opacity=".8"/><stop offset="1" stop-color="#ff3b3b" stop-opacity="0"/></radialGradient></defs>
+      <path class="ant" d="${ANTLER}"/><path class="ant" d="${ANTLER}" transform="translate(64 0) scale(-1 1)"/>`;
+    front.innerHTML = `<circle class="nose-glow" cx="32" cy="40" r="8" fill="url(#lgNoseG)"/>
+      <circle cx="32" cy="40" r="3.6" fill="url(#lgNose)"/><circle cx="30.9" cy="38.8" r="1" fill="#fff" opacity=".85"/>`;
+    svg.prepend(back); svg.appendChild(front);
+  }
+
   // ---------- включение ----------
   function apply(on) {
     root.classList.toggle("season", on);
-    if (on) { start(); drawGarland(); }
+    if (on) { start(); drawGarland(); decorateLogo(); }
     else { stop(); ctx.clearRect(0, 0, w, h); }
   }
   function set(on) {
@@ -153,7 +276,7 @@
   document.addEventListener("visibilitychange", () => { if (!root.classList.contains("season")) return; document.hidden ? stop() : start(); });
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (root.classList.contains("season")) start(); }, 150); });
   still.addEventListener("change", () => { if (root.classList.contains("season")) start(); });
-  new MutationObserver(() => { if (still.matches && root.classList.contains("season")) paint(); })
+  new MutationObserver(() => { if (root.classList.contains("season") && still.matches) paint(); })
     .observe(root, { attributes: true, attributeFilter: ["data-theme"] });
 
   const boot = () => apply(isOn());

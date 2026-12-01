@@ -37,7 +37,7 @@
   .sg[data-state="success"] .sg-ball-glow { opacity: 1; }
 
   /* дыхание, антенна, блик на стекле, слежение за курсором, искры */
-  .sg .sg-hat { display: none; } html.season .sg .sg-hat { display: inline; }
+  .sg .sg-hat { display: none; } html.season .sg .sg-hat { display: inline; } html.season .sg .sg-ant { display: none; }   /* антенна спрятана под шапкой */
   .sg .sg-ant { transform-origin: 112px 46px; animation: sg-sway 5.2s ease-in-out infinite; }
   .sg .sg-track { transition: transform .35s cubic-bezier(.22,1,.36,1); }
   .sg .sg-sheen { animation: sg-sheen 7s ease-in-out infinite; }
@@ -53,6 +53,20 @@
   .sg:not(.sg-mini)[data-state="idle"]:hover .sg-ring-glow { opacity: .8; }
   .sg:not(.sg-mini) { cursor: default; }
   .sg-mini .sg-sheen, .sg-mini .sg-sparks { display: none; }
+  /* у крупного Signal штрих заменён спутником с хвостом, его двигает JS */
+  .sg.sg-live .sg-orbit { display: none; }
+  /* шапка отстаёт от головы на долю секунды, помпон раскачивается ещё позже: так ткань ощущается мягкой */
+  .sg .sg-hat-sway { transform-box: view-box; transform-origin: 108px 64px; animation: sg-hat 4.8s ease-in-out -.45s infinite; }
+  .sg .sg-pom { transform-box: view-box; transform-origin: 47px 43px; animation: sg-pom 4.8s ease-in-out -.9s infinite; }
+  .sg[data-state="thinking"] .sg-hat-sway { animation-duration: 2.4s; }
+  .sg[data-state="thinking"] .sg-pom { animation-duration: 1.2s; }
+  .sg[data-state="success"] .sg-hat-sway { animation: sg-hatjump 1.1s cubic-bezier(.3,.7,.4,1) 1, sg-hat 4.8s ease-in-out 1.1s infinite; }
+  .sg[data-state="success"] .sg-pom { animation: sg-pomjump 1.3s cubic-bezier(.3,.7,.4,1) 1, sg-pom 4.8s ease-in-out 1.3s infinite; }
+  @keyframes sg-hat { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(1.6deg) translateY(-.6px); } }
+  @keyframes sg-pom { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(7deg); } }
+  @keyframes sg-hatjump { 0% { transform: none; } 32% { transform: translateY(3px) rotate(-1deg); } 48% { transform: translateY(-5px) rotate(2.5deg); }
+    66% { transform: translateY(1.5px) rotate(-1deg); } 82% { transform: translateY(-1px); } 100% { transform: none; } }
+  @keyframes sg-pomjump { 0% { transform: rotate(0); } 30% { transform: rotate(22deg); } 52% { transform: rotate(-26deg); } 70% { transform: rotate(12deg); } 86% { transform: rotate(-5deg); } 100% { transform: rotate(0); } }
   @keyframes sg-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(4deg); } }
   @keyframes sg-sheen { 0%, 78% { opacity: 0; transform: skewX(-18deg) translateX(0); } 82% { opacity: .22; } 92% { opacity: .12; } 96%, 100% { opacity: 0; transform: skewX(-18deg) translateX(110px); } }
   @keyframes sg-spark { 0% { opacity: 0; transform: scale(.2) rotate(-30deg); } 35% { opacity: 1; transform: scale(1.15) rotate(10deg); } 100% { opacity: 0; transform: scale(.6) translateY(-10px) rotate(30deg); } }
@@ -67,7 +81,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .sg .sg-ant, .sg .sg-sheen, .sg .sg-sparks .sp, .sg[data-state] .sg-ant, .sg[data-state] .sg-ring-glow, .sg[data-state] .sg-sparks .sp,
-    .sg .sg-float, .sg .sg-eyes, .sg .sg-orbit, .sg .sg-ball, .sg .sg-ball-glow,
+    .sg .sg-float, .sg .sg-eyes, .sg .sg-orbit, .sg .sg-ball, .sg .sg-ball-glow, .sg .sg-hat-sway, .sg .sg-pom, .sg[data-state] .sg-hat-sway, .sg[data-state] .sg-pom,
     .sg[data-state] .sg-float, .sg[data-state] .sg-eyes, .sg[data-state] .sg-ball, .sg[data-state] .sg-ball-glow { animation: none !important; }
   }`;
 
@@ -117,11 +131,40 @@
     <filter id="${u("glow")}" x="-60%" y="-60%" width="220%" height="220%">
       <feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
-    <linearGradient id="${u("hat")}" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ff6b6b"/><stop offset=".55" stop-color="#d7263d"/><stop offset="1" stop-color="#8f1224"/>
+    <radialGradient id="${u("hbody")}" cx="32%" cy="22%" r="90%">
+      <stop offset="0" stop-color="#f45a66"/><stop offset=".3" stop-color="#d82638"/><stop offset=".62" stop-color="#a8152b"/>
+      <stop offset=".85" stop-color="#740b1c"/><stop offset="1" stop-color="#4a0612"/>
+    </radialGradient>
+    <linearGradient id="${u("htip")}" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d42639"/><stop offset=".6" stop-color="#9b1226"/><stop offset="1" stop-color="#5c0816"/>
     </linearGradient>
-    <radialGradient id="${u("fur")}" cx="40%" cy="30%" r="80%">
-      <stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#eef3f2"/><stop offset="1" stop-color="#c9d6d3"/>
+    <radialGradient id="${u("fur")}" cx="38%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#f1f6f4"/><stop offset=".82" stop-color="#d3e0dc"/><stop offset="1" stop-color="#aebfba"/>
+    </radialGradient>
+    <clipPath id="${u("head")}"><ellipse cx="110" cy="104" rx="72" ry="58"/></clipPath>
+    <filter id="${u("hblur")}" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="3.5"/></filter>
+    <filter id="${u("hsheen")}" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <filter id="${u("hsoft")}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.1"/></filter>
+    <!-- мех: край рвётся мелкой бахромой, внутри видны отдельные ворсинки -->
+    <filter id="${u("fuzz")}" x="-15%" y="-25%" width="130%" height="150%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="1.9" numOctaves="3" seed="7" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="d"/>
+      <feTurbulence type="fractalNoise" baseFrequency="2.8 1.4" numOctaves="2" seed="11" result="f"/>
+      <feColorMatrix in="f" values="0 0 0 0 .74  0 0 0 0 .8  0 0 0 0 .79  0 0 0 -1.5 .7" result="fa0"/>
+      <feGaussianBlur in="fa0" stdDeviation=".35" result="fa"/>
+      <feComposite in="fa" in2="d" operator="in" result="ft"/>
+      <feMerge><feMergeNode in="d"/><feMergeNode in="ft"/></feMerge>
+    </filter>
+    <!-- бархат: едва заметный ворс на красной ткани -->
+    <filter id="${u("velvet")}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="2" seed="4" result="n"/>
+      <feColorMatrix in="n" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.6 .9" result="na"/>
+      <feComposite in="na" in2="SourceGraphic" operator="in" result="nt"/>
+      <feComponentTransfer in="nt" result="nt2"><feFuncA type="linear" slope=".14"/></feComponentTransfer>
+      <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="nt2"/></feMerge>
+    </filter>
+    <radialGradient id="${u("pom")}" cx="34%" cy="30%" r="78%">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".42" stop-color="#f3f7f5"/><stop offset=".74" stop-color="#cfdcd8"/><stop offset="1" stop-color="#93a7a1"/>
     </radialGradient>
     <filter id="${u("soft")}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
     <clipPath id="${u("front")}"><rect x="0" y="108" width="220" height="100"/></clipPath>
@@ -136,7 +179,12 @@
     <!-- кольцо: задняя половина за корпусом -->
     <g transform="rotate(-18 110 110)" clip-path="url(#${u("back")})">
       <ellipse cx="110" cy="110" rx="100" ry="30" fill="none" stroke="url(#${u("ring")})" stroke-width="1.4" opacity=".55"/>
+      <!-- тот же штрих на задней половине: не обрывается на краю, а уходит за голову -->
+      <ellipse class="sg-orbit" cx="110" cy="110" rx="100" ry="30" fill="none" stroke="#e3ffef" stroke-width="2.2"
+        stroke-linecap="round" stroke-dasharray="26 374" filter="url(#${u("glow")})" opacity=".45"/>
     </g>
+    <!-- спутник на дальней стороне орбиты: прячется за голову -->
+    <g class="sg-sat sg-sat-b" transform="rotate(-18 110 110)" filter="url(#${u("glow")})"></g>
 
     <!-- антенна: покачивается от основания -->
     <g class="sg-ant">
@@ -159,14 +207,37 @@
     </g>
 
     <!-- новогодняя шапка: видна только с классом season у <html> -->
-    <g class="sg-hat">
-      <path d="M60 66 C 58 42, 74 22, 100 16 C 112 13, 124 16, 134 24 C 120 22, 106 26, 96 36 C 84 48, 72 56, 60 66 Z" fill="#8f1224" opacity=".6"/>
-      <path d="M58 64 C 60 40, 80 22, 104 18 C 126 15, 142 30, 150 54 C 128 46, 96 50, 58 64 Z" fill="url(#${u("hat")})"/>
-      <path d="M104 18 C 86 18, 66 26, 50 40 C 46 44, 44 48, 46 50" fill="none" stroke="url(#${u("hat")})" stroke-width="13" stroke-linecap="round"/>
-      <path d="M90 30 C 104 24, 122 24, 136 32" fill="none" stroke="#ffffff" stroke-opacity=".18" stroke-width="4" stroke-linecap="round"/>
-      <circle cx="44" cy="52" r="10" fill="url(#${u("fur")})"/>
-      <path d="M52 68 C 66 52, 116 40, 156 54 C 160 56, 160 63, 155 64 C 118 54, 72 64, 57 76 C 52 78, 48 72, 52 68 Z" fill="url(#${u("fur")})"/>
-    </g>
+    <g class="sg-hat" transform="translate(108 52) rotate(-5) scale(.95) translate(-108 -52)"><g class="sg-hat-sway">
+      <!-- мягкая тень шапки на корпусе -->
+      <g clip-path="url(#${u("head")})">
+        <ellipse cx="108" cy="67" rx="52" ry="8" fill="#000" opacity=".5" filter="url(#${u("hblur")})"/>
+      </g>
+      <!-- шапка одним куском: конус, кончик свисает влево к помпону -->
+      <path d="M60 64 C 62 50, 70 39, 82 31 C 71 34, 60 40, 50 47 C 45 50, 40 47, 43 42
+        C 55 28, 76 15, 104 14 C 129 13, 148 26, 156 52 C 132 44, 94 48, 60 64 Z" fill="url(#${u("hbody")})" filter="url(#${u("velvet")})"/>
+      <!-- тень на сгибе и под свисающим кончиком -->
+      <path d="M82 31 C 71 34, 60 40, 50 47" fill="none" stroke="#2c030a" stroke-opacity=".5" stroke-width="3.2" stroke-linecap="round" filter="url(#${u("hsoft")})"/>
+      <path d="M84 30 C 92 24, 100 20, 110 19" fill="none" stroke="#3a040d" stroke-opacity=".35" stroke-width="2.4" stroke-linecap="round" filter="url(#${u("hsoft")})"/>
+      <!-- бархатный отблеск и мятный контровой свет, как на корпусе Signal -->
+      <path d="M94 42 C 100 32, 112 25, 126 24" fill="none" stroke="#ffc9cf" stroke-opacity=".32" stroke-width="5" stroke-linecap="round" filter="url(#${u("hsheen")})"/>
+      <path d="M58 33 C 70 24, 84 19, 98 17" fill="none" stroke="#ffc9cf" stroke-opacity=".22" stroke-width="3" stroke-linecap="round" filter="url(#${u("hsheen")})"/>
+      <path d="M132 21 C 144 28, 152 39, 155.5 50" fill="none" stroke="#7affb4" stroke-opacity=".42" stroke-width="1.2" stroke-linecap="round"/>
+      <!-- меховая опушка: один валик с неровным верхом -->
+      <g filter="url(#${u("fuzz")})">
+        <path d="M53 69 C 51 62, 57 57, 65 55 C 69 52, 75 52, 79 52.5 C 84 49, 91 49, 95 49.5 C 100 46.5, 107 46.5, 111 47
+          C 116 44.5, 123 44.5, 127 45.5 C 132 43.5, 139 44, 143 45.5 C 151 45, 159 49, 160 56 C 161 62, 155 64, 149 63
+          C 124 59, 92 63, 66 72 C 59 74.5, 54 73.5, 53 69 Z" fill="url(#${u("fur")})"/>
+      </g>
+      <path d="M60 70 C 66 62, 110 50, 154 54" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="2.4" stroke-linecap="round" filter="url(#${u("hsoft")})"/>
+      <path d="M59 73 C 86 64, 124 59, 157 62" fill="none" stroke="#5f7b74" stroke-opacity=".5" stroke-width="2.2" stroke-linecap="round" filter="url(#${u("hsoft")})"/>
+      <!-- помпон: шар из меха на кончике, кончик уходит под него -->
+      <g class="sg-pom">
+      <ellipse cx="44" cy="44.5" rx="4.5" ry="2.2" fill="#2c030a" opacity=".45" filter="url(#${u("hsoft")})"/>
+      <g filter="url(#${u("fuzz")})"><circle cx="41.5" cy="50.5" r="8.6" fill="url(#${u("pom")})"/></g>
+      <path d="M36 55.5 C 40 59, 46 58.5, 49 54" fill="none" stroke="#6f8780" stroke-opacity=".45" stroke-width="2.4" stroke-linecap="round" filter="url(#${u("hsoft")})"/>
+      <ellipse cx="38.5" cy="47" rx="2.6" ry="1.8" fill="#fff" opacity=".9" filter="url(#${u("hsoft")})"/>
+      </g>
+    </g></g>
 
     <!-- стеклянная лицевая панель -->
     <ellipse cx="118" cy="104" rx="47" ry="34" fill="url(#${u("glass")})"/>
@@ -206,8 +277,61 @@
       <ellipse class="sg-ring-glow" cx="110" cy="110" rx="100" ry="30" fill="none" stroke="#7affb4" stroke-width="5"
         filter="url(#${u("soft")})"/>
     </g>
+    <!-- спутник на ближней стороне орбиты: поверх корпуса -->
+    <g class="sg-sat sg-sat-f" transform="rotate(-18 110 110)" filter="url(#${u("glow")})"></g>
   </g>
 </svg>`;
+  }
+
+  // ---------- спутник на орбите ----------
+  // Точка идёт по кругу, который мы видим под углом, поэтому на экране это эллипс.
+  // Глубина z = sin(угла): спереди спутник крупнее и ярче и лежит поверх головы, сзади меньше, тусклее и уходит за неё.
+  // Хвост из точек повторяет путь с отставанием. Скорость меняется плавно: «думает» разгоняет, «успех» даёт рывок.
+  const NS = "http://www.w3.org/2000/svg", TRAIL = 14, LAG = .055;
+  const SPEED = { idle: 2 * Math.PI / 7, thinking: 2 * Math.PI / 2.2, success: 2 * Math.PI / 1.1 };
+  const sats = new Set();
+  let satRaf = 0, satLast = 0;
+  function satAdd(el, size) {
+    const back = el.querySelector(".sg-sat-b"), front = el.querySelector(".sg-sat-f");
+    const mk = (attrs) => { const c = document.createElementNS(NS, "circle"); for (const k in attrs) c.setAttribute(k, attrs[k]); return c; };
+    const ballId = el.querySelector("radialGradient[id$='-ball']").id;
+    const parts = [];
+    for (let i = TRAIL; i >= 1; i--) parts.push({ lag: i * LAG, r: 2.6 * (1 - i / (TRAIL + 2)), a: .55 * Math.pow(1 - i / (TRAIL + 1), 1.4), node: mk({ fill: "#e3ffef" }) });
+    parts.push({ lag: 0, r: 9, a: .28, halo: true, node: mk({ fill: "#7affb4" }) });
+    parts.push({ lag: 0, r: 3.8, a: 1, node: mk({ fill: `url(#${ballId})` }) });
+    const s = { el, back, front, parts, th: Math.PI * .35, w: SPEED.idle, still: matchMedia("(prefers-reduced-motion: reduce)").matches };
+    parts.forEach((p) => front.appendChild(p.node));
+    el.classList.add("sg-live");
+    sats.add(s); satDraw(s);
+    if (!s.still && !satRaf) satRaf = requestAnimationFrame(satLoop);
+  }
+  function satDraw(s) {
+    let moved = false;
+    for (const p of s.parts) {
+      const a = s.th + p.lag, z = Math.sin(a), depth = (z + 1) / 2;   // 0 сзади, 1 спереди
+      const k = .62 + .38 * depth;                                       // перспектива: дальнее меньше
+      const n = p.node;
+      n.setAttribute("cx", (110 + 100 * Math.cos(a)).toFixed(2));
+      n.setAttribute("cy", (110 + 30 * z).toFixed(2));
+      n.setAttribute("r", (p.r * k).toFixed(2));
+      n.setAttribute("opacity", (p.a * (.35 + .65 * depth)).toFixed(3));
+      p.want = z >= 0 ? s.front : s.back;
+      if (n.parentNode !== p.want) moved = true;
+    }
+    // точка перешла на другую сторону: переставляем все по порядку, чтобы хвост не лёг поверх спутника
+    if (moved) for (const p of s.parts) p.want.appendChild(p.node);
+  }
+  function satLoop(t) {
+    const dt = Math.min(.05, (t - (satLast || t)) / 1000); satLast = t;
+    for (const s of sats) {
+      if (!s.el.isConnected) { sats.delete(s); continue; }
+      const target = SPEED[s.el.dataset.state] || SPEED.idle;
+      s.w += (target - s.w) * Math.min(1, dt * 2.5);                   // плавный разгон и торможение
+      s.th -= s.w * dt;                                                  // спереди слева направо
+      if (!document.hidden) satDraw(s);
+    }
+    satRaf = sats.size ? requestAnimationFrame(satLoop) : 0;
+    if (!satRaf) satLast = 0;
   }
 
   function create(container, opts = {}) {
@@ -233,6 +357,7 @@
       },
     };
     api.setState(opts.state || "idle");
+    if (size >= 80) satAdd(el, size);                                  // в маленькой аватарке спутника не видно, там остаётся штрих
     if (size >= 80 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const track = el.querySelector(".sg-track"); let raf = 0;
       const onMove = (e) => {

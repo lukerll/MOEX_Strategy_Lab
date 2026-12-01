@@ -21,19 +21,18 @@
 
   /* пилюля: подложка выбранного пункта переезжает к новому */
   .has-pill { position: relative; isolation: isolate; }
-  .mpill { position: absolute; z-index: -1; border-radius: 999px; pointer-events: none;
+  .mpill { position: absolute; left: 0; top: 0; z-index: -1; border-radius: 999px; pointer-events: none;
     transition: transform .34s cubic-bezier(.3,1.25,.5,1), width .34s cubic-bezier(.3,1.25,.5,1), height .2s, opacity .15s; }
   .has-pill.no-anim .mpill { transition: none; }
+  /* в легенде графика своё правило для <i> (2px углы), поэтому радиус и блок задаются с запасом специфичности */
+  .has-pill > .mpill { display: block; border-radius: 999px; }
   .tabs.has-pill .tab[aria-selected="true"], .seg3.has-pill button[aria-pressed="true"],
   .pseg.has-pill button[aria-pressed="true"] { background: transparent; }
   .tabs.has-pill .tab, .seg3.has-pill button, .pseg.has-pill button { transition: color .2s; }
   .tabs > .mpill, .seg3 > .mpill { background: var(--mint); }
   .pseg > .mpill { background: var(--hover-strong); }
 
-  /* переключатель с лёгкой пружиной */
-  .switch::after { transition: transform .32s cubic-bezier(.34,1.56,.64,1), background .2s !important; }
-  .switch:active::after { width: 19px; }
-  .switch[aria-checked="true"]:active::after { transform: translateX(13px); }
+  /* переключатели двигает пружина из springs.js */
 
   /* искры у звёздочки */
   .mburst { position: relative; }
@@ -116,8 +115,11 @@
       const on = [...group.querySelectorAll(":scope > " + itemSel)].find((b) => b.getAttribute(attr) === "true");
       if (!on || !on.offsetWidth) { p.style.opacity = "0"; return; }
       p.style.opacity = "1";
-      p.style.width = on.offsetWidth + "px"; p.style.height = on.offsetHeight + "px";
-      p.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+      // дробные координаты: округление offsetLeft давало сдвиг на полпикселя и разные поля слева и справа
+      // делим на масштаб, чтобы анимация открытия окна (scale) не сбивала расчёт
+      const g = group.getBoundingClientRect(), r = on.getBoundingClientRect(), k = g.width / group.offsetWidth || 1;
+      p.style.width = r.width / k + "px"; p.style.height = r.height / k + "px";
+      p.style.transform = `translate(${(r.left - g.left) / k - group.clientLeft}px, ${(r.top - g.top) / k - group.clientTop}px)`;
     };
     place();
     requestAnimationFrame(() => group.classList.remove("no-anim"));

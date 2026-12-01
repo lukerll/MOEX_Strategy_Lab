@@ -102,8 +102,10 @@ html.rail .side-grip { left: calc(var(--rail) - 4px); }
 /* расход: створки расходятся, свеча подрастает, вокруг неоновое свечение */
 .ic-usage { overflow: visible; transition: filter .3s ease, color .2s ease; }
 .ic-usage .sh { transition: transform .35s cubic-bezier(.3,1.4,.5,1); transform-box: view-box; transform-origin: 12px 12px; }
-.ic-usage .cd { transition: transform .35s cubic-bezier(.3,1.4,.5,1); transform-box: view-box; transform-origin: 12px 16.4px; }
-#usageBtn:hover .ic-usage, #usageBtn[aria-expanded="true"] .ic-usage { color: var(--text); filter: drop-shadow(0 0 2.5px color-mix(in srgb, var(--logo) 75%, transparent)) drop-shadow(0 0 6px color-mix(in srgb, var(--logo) 35%, transparent)); }
+.ic-usage .cd { transition: transform .35s cubic-bezier(.3,1.4,.5,1), filter .3s ease; transform-box: view-box; transform-origin: 12px 16.4px; }
+#usageBtn:hover .ic-usage, #usageBtn[aria-expanded="true"] .ic-usage { color: var(--text); }
+#usageBtn:hover .cd, #usageBtn[aria-expanded="true"] .cd { filter: drop-shadow(0 0 3px rgba(122, 255, 180, .55)); }
+:root[data-theme="light"] #usageBtn:hover .cd, :root[data-theme="light"] #usageBtn[aria-expanded="true"] .cd { filter: none; }   /* на светлой теме ореол выглядит грязным пятном */
 #usageBtn:hover .sh.l, #usageBtn[aria-expanded="true"] .sh.l { transform: translateX(-2px) rotate(-18deg); }
 #usageBtn:hover .sh.r, #usageBtn[aria-expanded="true"] .sh.r { transform: translateX(2px) rotate(18deg); }
 #usageBtn:hover .cd, #usageBtn[aria-expanded="true"] .cd { transform: scaleY(1.18); }
@@ -229,8 +231,20 @@ html.rail .side [data-tip]:hover::after, html.rail .side [data-tip]:focus-visibl
 .steps .dt { color: var(--faint); font-variant-numeric: tabular-nums; margin-left: 2px; }
 details.steps > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 4px; color: var(--faint); }
 details.steps > summary::-webkit-details-marker { display: none; }
-details.steps > summary svg { width: 15px; height: 15px; transition: transform .15s; }
-details.steps[open] > summary svg { transform: rotate(180deg); }
+details.steps > summary svg { width: 15px; height: 15px; transition: transform .2s; transform: rotate(-90deg); }
+details.steps[open] > summary svg { transform: none; }
+/* живая строка хода анализа: как статус у терминала, подробности по стрелке */
+.steps.live .st-row { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 6px; margin-left: -6px; border-radius: 8px;
+  font-size: 13px; color: var(--muted); background: transparent; border: 0; cursor: pointer; max-width: 100%; }
+.steps.live .st-row:hover { background: var(--hover); }
+.steps.live .st-now { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.steps.live .st-chev { width: 15px; height: 15px; flex: none; color: var(--faint); transform: rotate(-90deg); transition: transform .2s; }
+.steps.live .st-row[aria-expanded="true"] .st-chev { transform: none; }
+.steps.live .st-row:hover .st-chev { color: var(--text); }
+.steps.live .st-slow:empty { display: none; }
+.steps.live .st-slow { font-size: 12px; color: var(--muted); padding-left: 44px; margin-top: 2px; }
+.steps.live ol { margin-top: 6px; padding-left: 2px; }
+.msg.agent:has(.steps.live) .a-head .think { display: none; }   /* таймер уже в строке хода, второй не нужен */
 details.steps[open] > ol { margin-top: 6px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

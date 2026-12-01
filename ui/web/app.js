@@ -452,30 +452,44 @@
     backtest: "Выполняю бэктест и независимую проверку", news: "Ищу новости рядом с резкими движениями цены",
     narrate: "Формирую отчёт", answer: "Готовлю ответ" };
   function stepsLive(d) {
-    const box = document.createElement("div"); box.className = "steps"; box.innerHTML = "<ol></ol>";
+    // одна строка «что сейчас делает агент»: капли, этап, время и стрелка; по стрелке раскрывается весь ход
+    const box = document.createElement("div"); box.className = "steps live";
+    box.innerHTML = `<button type="button" class="st-row" aria-expanded="false" aria-label="Показать ход анализа">
+      <span class="st-goo" aria-hidden="true"></span><span class="st-now shine">Отправляю запрос</span><span class="dt st-t">0 с</span>
+      <svg class="st-chev" aria-hidden="true"><use href="#i-chev"/></svg></button><div class="st-slow"></div><ol hidden></ol>`;
     d.querySelector(".a-body").appendChild(box);
+    const row = box.querySelector(".st-row"), ol = box.querySelector("ol");
+    row.addEventListener("click", () => {
+      const open = row.getAttribute("aria-expanded") !== "true";
+      row.setAttribute("aria-expanded", String(open)); ol.hidden = !open;
+    });
     const list = []; const t0 = performance.now();
     const LLM_STAGES = new Set(["understand", "narrate", "answer"]);
     // этап с моделью идёт слишком долго: честно говорим, что происходит, а не крутим спиннер молча
     const slowNote = (s) => {
-      if (s.end || !LLM_STAGES.has(s.name)) return "";
+      if (!s || s.end || !LLM_STAGES.has(s.name)) return "";
       const sec = (performance.now() - s.start) / 1000;
       if (sec < 12) return "";
-      return `<span class="slow">${sec < 22 ? "GigaChat отвечает дольше обычного." : "GigaChat всё ещё молчит. С включённым VPN ответа может не быть вовсе."}</span>`;
+      return sec < 22 ? "GigaChat отвечает дольше обычного." : "GigaChat всё ещё молчит. С включённым VPN ответа может не быть вовсе.";
     };
     const draw = () => {
-      box.querySelector("ol").innerHTML = list.map((s, i) => {
+      const cur = list[list.length - 1];
+      const now = box.querySelector(".st-now"), label = cur ? cur.label : "Отправляю запрос";
+      if (now.textContent !== label) now.textContent = label;      // текст меняется только со сменой этапа, блик не сбивается
+      box.querySelector(".st-slow").textContent = slowNote(cur);
+      ol.innerHTML = list.map((s, i) => {
         const last = i === list.length - 1;
         const dt = s.end ? `<span class="dt">${fmt((s.end - s.start) / 1000, 1)} с</span>` : "";
-        const label = last && !s.end ? `<span class="shine">${esc(s.label)}</span>` : esc(s.label);
         const fx = `${s.shown ? "" : " enter"}${s.end && !s.ck ? " checked" : ""}`;
         s.shown = true; if (s.end) s.ck = true;
-        return `<li class="${last && !s.end ? "now" : "done"}${fx}"><span class="ic">${s.end ? '<svg><use href="#i-check"/></svg>' : '<span class="spin"></span>'}</span>${label}${dt}${last ? slowNote(s) : ""}</li>`;
-      }).join("") || `<li class="now"><span class="ic"><span class="spin"></span></span><span class="shine">Отправляю запрос</span></li>`;
+        return `<li class="${last && !s.end ? "now" : "done"}${fx}"><span class="ic">${s.end ? '<svg><use href="#i-check"/></svg>' : '<span class="spin"></span>'}</span>${esc(s.label)}${dt}</li>`;
+      }).join("");
     };
     draw();
-    let lastNote = "";                                  // перерисовываем, только когда меняется подпись, иначе блик и анимации сбиваются
-    const tick = setInterval(() => { const s = list[list.length - 1]; if (!s) return; const n = slowNote(s); if (n !== lastNote) { lastNote = n; draw(); } }, 1000);
+    const tick = setInterval(() => {
+      box.querySelector(".st-t").textContent = `${Math.floor((performance.now() - t0) / 1000)} с`;
+      const n = slowNote(list[list.length - 1]); const el = box.querySelector(".st-slow"); if (el.textContent !== n) el.textContent = n;
+    }, 500);
     return {
       stage(name) {
         const now = performance.now(); if (list.length) list[list.length - 1].end ??= now;
@@ -489,6 +503,7 @@
         const det = document.createElement("details"); det.className = "steps";
         det.innerHTML = `<summary>Ход анализа: ${list.length} ${list.length === 1 ? "этап" : list.length < 5 ? "этапа" : "этапов"}, ${total} с<svg><use href="#i-chev"/></svg></summary><ol></ol>`;
         det.querySelector("ol").innerHTML = list.map((s) => `<li><span class="ic">${ok || s !== list[list.length - 1] ? '<svg><use href="#i-check"/></svg>' : ""}</span>${esc(s.label)}<span class="dt">${fmt((s.end - s.start) / 1000, 1)} с</span></li>`).join("");
+        det.open = row.getAttribute("aria-expanded") === "true";    // раскрыли во время работы, значит, хотят видеть и после
         box.replaceWith(det);
       },
     };
