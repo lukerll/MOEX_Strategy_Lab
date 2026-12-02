@@ -1,5 +1,6 @@
 /* Анимации интерфейса: появление ответа, «пилюля» у переключателей, прокрутка цифр отчёта,
-   искры у звёздочки избранного и галочка у кнопки копирования.
+   искры у звёздочки избранного и галочка у кнопки копирования, плавные раскрытия блоков,
+   смена текста в строке статуса и рисование линий графика.
    При системной настройке «уменьшить движение» всё показывается сразу, без анимации. */
 (() => {
   "use strict";
@@ -76,6 +77,12 @@
       }
       t.replaceWith(frag);
     }
+    // когда текст проявился, обёртки слов убираются: абзац снова обычный текст, его удобно выделять и копировать
+    setTimeout(() => {
+      if (!root.isConnected) return;
+      root.querySelectorAll(".mw").forEach((s) => s.replaceWith(s.firstChild || ""));
+      root.normalize();
+    }, Math.round(i * step) + 450);
   }
 
   // ---------- цифры отчёта ----------
@@ -95,7 +102,7 @@
     };
     const t0 = performance.now();
     const step = (t) => {
-      const k = Math.min(1, (t - t0) / dur);
+      const k = Math.min(1, Math.max(0, (t - t0) / dur));              // кадр может прийти со временем чуть раньше старта
       el.textContent = k < 1 ? fmt(target * ease(k)) : full;
       if (k < 1 && el.isConnected) requestAnimationFrame(step);
     };
@@ -253,5 +260,117 @@
     });
   }
 
-  window.Motion = { reveal, countText, burst, copied, still, dust, vanish };
+  // ---------- плавные раскрытия, смена текста и уход блоков ----------
+  const OUT = "cubic-bezier(.22,1,.36,1)", IO = "cubic-bezier(.65,0,.35,1)", IN = "cubic-bezier(.4,0,1,1)";
+  const SHUT = { height: "0px", opacity: 0, marginTop: "0px", marginBottom: "0px", paddingTop: "0px", paddingBottom: "0px" };
+  // прерывает раскрытие или сворачивание на полпути: блок остаётся в том виде, в каком нужен вызывающему
+  function settle(el) {
+    if (!el || !el._slide) return;
+    const a = el._slide; el._slide = null; a.cancel(); el.style.overflow = "";
+  }
+  // блок раскрывается и сворачивается по высоте; hidden ставится в конце, поэтому соседи не прыгают
+  function slide(el, show, { dur = 240 } = {}) {
+    return new Promise((done) => {
+      if (!el) return done();
+      const cur = el._slide ? el.getBoundingClientRect().height : null;   // прервали на полпути: продолжаем с этой высоты
+      settle(el);
+      if (still() || !el.isConnected) { el.hidden = !show; return done(); }
+      if (show) el.hidden = false;
+      const cs = getComputedStyle(el), h = el.getBoundingClientRect().height;
+      if (!h) { el.hidden = !show; return done(); }
+      const open = { height: h + "px", opacity: 1, marginTop: cs.marginTop, marginBottom: cs.marginBottom, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom };
+      const from = show ? { ...SHUT } : open, to = show ? open : SHUT;
+      if (cur != null) from.height = cur + "px";
+      el.style.overflow = "hidden";
+      const a = el._slide = el.animate([from, to], { duration: dur, easing: show ? OUT : IO });
+      a.finished.then(() => {
+        if (el._slide !== a) return done();
+        el._slide = null; el.style.overflow = ""; if (!show) el.hidden = true; done();
+      }, () => done());
+    });
+  }
+  // содержимое блока меняется сразу, а его высота доезжает до новой
+  function morph(el, mutate) {
+    if (!el || still() || !el.isConnected) return mutate();
+    const h0 = el.getBoundingClientRect().height;
+    mutate();
+    const h1 = el.getBoundingClientRect().height;
+    if (!h0 || !h1 || Math.abs(h1 - h0) < 4) return;
+    if (el._morph) el._morph.cancel();
+    el.style.overflow = "hidden";
+    const a = el._morph = el.animate([{ height: h0 + "px" }, { height: h1 + "px" }],
+      { duration: Math.min(460, 220 + Math.abs(h1 - h0) * .25), easing: OUT });
+    const end = () => { if (el._morph === a) { el._morph = null; el.style.overflow = ""; } };
+    a.finished.then(end, end);
+  }
+  // строка статуса: старый текст уходит вверх, новый приходит снизу; частые смены не копятся в очередь
+  function swap(el, text) {
+    if (!el) return;
+    if (still()) { el.textContent = text; return; }
+    if (el._swTo === text || (el._swTo == null && el.textContent === text)) return;
+    el._swTo = text;
+    if (el._swOut) return;                                            // старый текст ещё уходит: покажем самый свежий
+    if (el._swIn) el._swIn.cancel();
+    const out = el._swOut = el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-5px)" }], { duration: 110, easing: IN });
+    const next = () => {
+      el._swOut = null; el.textContent = el._swTo; el._swTo = null;
+      el._swIn = el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: OUT });
+    };
+    out.finished.then(next, next);
+  }
+  // блок, который убирают: он выходит из потока, остаётся на своём месте и растворяется, соседи сразу занимают его место
+  function leave(el, { dur = 200, y = -10 } = {}) {
+    if (!el || el.hidden || el._leave) return;
+    const r = el.getBoundingClientRect();
+    if (still() || !el.isConnected || !r.width || !r.height) { el.hidden = true; return; }
+    const keep = el.style.cssText;
+    el.style.cssText += `;position:absolute;left:0;top:0;margin:0;width:${r.width}px;height:${r.height}px;pointer-events:none;z-index:4`;
+    const r0 = el.getBoundingClientRect();                            // где оказался ноль опорного блока
+    el.style.left = r.left - r0.left + "px"; el.style.top = r.top - r0.top + "px";
+    el.inert = true;
+    const a = el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateY(${y}px) scale(.985)` }], { duration: dur, easing: IN, fill: "forwards" });
+    el._leave = { a, keep };
+    const end = () => { if (!el._leave || el._leave.a !== a) return; el.hidden = true; stay(el); };
+    a.finished.then(end, end);
+  }
+  // отмена ухода: блок возвращается в поток в прежнем виде
+  function stay(el) {
+    if (!el || !el._leave) return;
+    const { a, keep } = el._leave; el._leave = null;
+    el.inert = false; el.style.cssText = keep; a.cancel();
+  }
+  // всплывающее меню, которое удаляют из DOM: сначала короткий уход, потом удаление
+  function out(el, ms = 130) {
+    if (!el) return;
+    if (still()) { el.remove(); return; }
+    el.classList.add("leaving"); el.inert = true;
+    setTimeout(() => el.remove(), ms);
+  }
+  // линии графика рисуются слева направо, пунктир проявляется следом
+  function drawLines(plot, dur = 1000) {
+    if (still() || !plot) return;
+    plot.querySelectorAll(".scatterlayer .trace").forEach((tr) => {
+      const path = tr.querySelector("path.js-line"); if (!path) return;
+      const dash = getComputedStyle(path).strokeDasharray;
+      if (dash && dash !== "none") { tr.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur * .5, delay: dur * .45, easing: "ease-out", fill: "backwards" }); return; }
+      const len = path.getTotalLength(); if (!len) return;
+      path.animate([{ strokeDasharray: `${len}px`, strokeDashoffset: `${len}px` }, { strokeDasharray: `${len}px`, strokeDashoffset: "0px" }], { duration: dur, easing: IO });
+    });
+  }
+  // «Ход анализа» под ответом: список разворачивается и сворачивается плавно, а не щелчком
+  document.addEventListener("click", (e) => {
+    const sum = e.target.closest && e.target.closest("details.steps > summary");
+    if (!sum || still()) return;
+    const det = sum.parentElement, body = det.querySelector(":scope > ol"); if (!body) return;
+    e.preventDefault();
+    if (det.open && !det.classList.contains("closing")) {
+      det.classList.add("closing");
+      slide(body, false, { dur: 200 }).then(() => {
+        if (!det.classList.contains("closing")) return;               // успели открыть заново
+        det.open = false; det.classList.remove("closing"); body.hidden = false;
+      });
+    } else { det.classList.remove("closing"); det.open = true; slide(body, true); }
+  });
+
+  window.Motion = { reveal, countText, burst, copied, still, dust, vanish, slide, settle, morph, swap, leave, stay, out, drawLines };
 })();

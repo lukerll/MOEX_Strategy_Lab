@@ -192,7 +192,7 @@
     root.classList.toggle("rail", on);
     if (remember) { state.railPeek = false; try { localStorage.setItem("msa_rail", on ? "1" : "0"); } catch (_) {} }
     syncToggle();
-    setTimeout(resizePlots, 220);                                  // после анимации колонки
+    setTimeout(resizePlots, 300);                                  // после анимации колонки
   }
   // ширина боковой панели: тянется мышью за правый край, стрелками с клавиатуры; уже 170 px сворачивает в узкую
   const SIDE = { min: 200, max: 420, base: 260 };
@@ -259,6 +259,7 @@
   const matches = (x, q) => !q || norm(`${x.ticker} ${company(x.ticker || "")} ${x.strategy} ${x.title || ""}`).includes(q);
   function renderSide() {
     const fav = state.list === "fav", all = fav ? state.favs : state.hist, q = norm($("sideSearch").value.trim());
+    const seen = renderSide._seen; renderSide._seen = { list: state.list, ids: new Set(all.map((x) => x.run_id)) };
     $("listCap").textContent = fav ? "Избранное" : "Последние запросы";
     $("listCap").hidden = all.length > 0;                  // при непустом списке его заменяют группы по датам
     document.querySelectorAll(".side-btn[data-list]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.list === state.list)));
@@ -274,6 +275,11 @@
         <button class="del" type="button" data-menu="${esc(x.run_id)}" aria-haspopup="menu" aria-label="Действия с запуском" title="Действия"><svg><use href="#i-more"/></svg></button>
       </div>`;
     }).join("");
+    // только что посчитанный запуск въезжает в список; первая загрузка и смена списка обходятся без движения
+    if (seen && seen.list === state.list && !q) {
+      const fresh = [...$("sideList").querySelectorAll(".side-item")].filter((n) => !seen.ids.has(n.dataset.run));
+      if (fresh.length <= 2) fresh.forEach((n) => Motion.slide(n, true, { dur: 320 }));
+    }
   }
   $("sideSearch").addEventListener("input", renderSide);
   $("sideSearch").addEventListener("keydown", (e) => { if (e.key === "Escape" && e.target.value) { e.stopPropagation(); e.target.value = ""; renderSide(); } });
@@ -297,7 +303,7 @@
   let menu = null;
   function closeMenu(focusBack = false) {
     if (!menu) return;
-    const btn = menu.btn; menu.el.remove(); document.removeEventListener("pointerdown", menu.out, true);
+    const btn = menu.btn; Motion.out(menu.el); document.removeEventListener("pointerdown", menu.out, true);
     btn.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); menu = null;
     if (focusBack) btn.focus();
   }
@@ -416,8 +422,13 @@
   function clearThread() {
     log.querySelectorAll(".msg").forEach((m) => { m.querySelectorAll(".plot").forEach((p) => Plotly.purge(p)); m.remove(); });
   }
-  function showIntro(on) {
-    state.started = !on; $("intro").hidden = !on; document.body.classList.toggle("fresh", on);
+  // soft: приветствие не пропадает, а растворяется (первая реплика в пустом диалоге)
+  function showIntro(on, soft) {
+    const el = $("intro");
+    state.started = !on; document.body.classList.toggle("fresh", on);
+    if (on) { Motion.stay(el); el.hidden = false; }
+    else if (soft) Motion.leave(el);
+    else if (!el._leave) el.hidden = true;
   }
 
   // =================== прокрутка как в AI-чатах ===================
@@ -433,8 +444,8 @@
   }
 
   // =================== сообщения ===================
-  function addUser(text) {
-    showIntro(false);
+  function addUser(text, soft) {
+    showIntro(false, soft);
     const d = document.createElement("div"); d.className = "msg user";
     d.innerHTML = `<div class="u-bubble">${esc(text)}</div>`;
     log.appendChild(d); return d;
@@ -467,7 +478,7 @@
     const row = box.querySelector(".st-row"), ol = box.querySelector("ol");
     row.addEventListener("click", () => {
       const open = row.getAttribute("aria-expanded") !== "true";
-      row.setAttribute("aria-expanded", String(open)); ol.hidden = !open;
+      row.setAttribute("aria-expanded", String(open)); Motion.slide(ol, open);
     });
     const list = []; const t0 = performance.now();
     const LLM_STAGES = new Set(["understand", "narrate", "answer"]);
@@ -481,7 +492,7 @@
     const draw = () => {
       const cur = list[list.length - 1];
       const now = box.querySelector(".st-now"), label = cur ? cur.label : "Отправляю запрос";
-      if (now.textContent !== label) now.textContent = label;      // текст меняется только со сменой этапа, блик не сбивается
+      Motion.swap(now, label);                                     // текст меняется только со сменой этапа, блик не сбивается
       box.querySelector(".st-slow").textContent = slowNote(cur);
       ol.innerHTML = list.map((s, i) => {
         const last = i === list.length - 1;
@@ -603,7 +614,7 @@
         <p class="sub">${v.risk}</p>
         ${txt ? `<button class="linkish" type="button" aria-expanded="false" data-explain>Объяснение Signal<svg><use href="#i-chev"/></svg></button><div class="full" hidden>${paras(txt)}</div>` : ""}`);
       const ex = body.querySelector("[data-explain]");
-      if (ex) ex.addEventListener("click", () => { const f = body.querySelector(".full"); f.hidden = !f.hidden; ex.setAttribute("aria-expanded", String(!f.hidden)); });
+      if (ex) ex.addEventListener("click", () => { const open = ex.getAttribute("aria-expanded") !== "true"; ex.setAttribute("aria-expanded", String(open)); Motion.slide(body.querySelector(".full"), open); });
       const panel = document.createElement("section"); panel.className = "ap"; panel.dataset.run = r.run_id; panel._r = r; panel._sugg = reply.suggestions || [];
       d.appendChild(panel);
       if (opts.collapsed) collapsePanel(panel); else expandPanel(panel, !opts.restoring);
@@ -639,7 +650,7 @@
     if (state.busy || !text) return;
     const gen = state.gen;
     setBusy(true); setChips([]);
-    const u = addUser(text);
+    const u = addUser(text, true);
     const d = agentShell("thinking");
     const steps = stepsLive(d);
     u.scrollIntoView({ block: "start", behavior: "smooth" });      // видно новый запрос и начало ответа
@@ -740,14 +751,20 @@
       return;
     }
     const q = e.target.closest(".note [data-q]"); if (q) { send(q.dataset.q); return; }
-    const c = e.target.closest(".ap.collapsed"); if (c) expandPanel(c, true);
+    const c = e.target.closest(".ap.collapsed"); if (c) expandPanel(c, "grow");
   });
-  log.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches(".ap.collapsed")) expandPanel(e.target, true); });
+  log.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches(".ap.collapsed")) expandPanel(e.target, "grow"); });
 
   // =================== отчёт ===================
-  function collapseOthers(keep) { log.querySelectorAll(".ap").forEach((p) => { if (p !== keep && !p.classList.contains("collapsed")) collapsePanel(p); }); }
+  function collapseOthers(keep, soft) { log.querySelectorAll(".ap").forEach((p) => { if (p !== keep && !p.classList.contains("collapsed")) collapsePanel(p, soft); }); }
 
-  function collapsePanel(el) {
+  // soft: отчёт сворачивает сам человек, высота доезжает до строки. Когда приходит новый ответ, лента в этот момент
+  // прокручивается к нему, поэтому прежний отчёт сворачивается сразу, иначе прокрутка промахнётся мимо цели
+  function collapsePanel(el, soft = true) {
+    if (soft && el.childElementCount && !el.classList.contains("collapsed")) return Motion.morph(el, () => foldPanel(el));
+    foldPanel(el);
+  }
+  function foldPanel(el) {
     const r = el._r, m = r.metrics, b = r.benchmark;
     el.querySelectorAll(".plot").forEach((p) => Plotly.purge(p));
     el.className = "ap collapsed"; el.setAttribute("role", "button"); el.tabIndex = 0;
@@ -758,14 +775,19 @@
 
   function expandPanel(el, animate = false) {
     if (!el.classList.contains("collapsed") && el.childElementCount) { setActive(el._r.run_id); return; }
-    collapseOthers(el);
+    collapseOthers(el, animate === "grow");
     const r = el._r;
-    el.className = "ap" + (animate ? " reveal" : ""); el.removeAttribute("role"); el.removeAttribute("aria-label"); el.tabIndex = -1;
-    el.innerHTML = panelHtml(r);
-    wirePanel(el, r);
-    setActive(r.run_id);
-    plotEquity(el, r);
-    if (el._detailOpen) openDetail(el, el._tab || "risk");
+    // animate: true у нового ответа (карточка всплывает), "grow" по клику на свёрнутую (высота вырастает из строки)
+    const build = () => {
+      el.className = "ap" + (animate === "grow" ? " grow" : animate ? " reveal" : ""); el.removeAttribute("role"); el.removeAttribute("aria-label"); el.tabIndex = -1;
+      el.innerHTML = panelHtml(r);
+      wirePanel(el, r);
+      setActive(r.run_id);
+      const drawn = plotEquity(el, r);
+      if (animate && drawn) drawn.then(() => Motion.drawLines(el.querySelector('[data-plot="eq"]')));
+      if (el._detailOpen) openDetail(el, el._tab || "risk");
+    };
+    if (animate === "grow") Motion.morph(el, build); else build();
   }
 
   const isFav = (runId) => state.favs.some((x) => x.run_id === runId);
@@ -844,10 +866,14 @@
 
   function wirePanel(el, r) {
     el.querySelector("[data-more]").addEventListener("click", () => {
-      const open = el.querySelector(".detail").hidden;
-      if (open) openDetail(el, el._tab || "risk"); else { el.querySelector(".detail").hidden = true; el._detailOpen = false; el.querySelector("[data-more]").setAttribute("aria-expanded", "false"); }
+      if (!el._detailOpen) { openDetail(el, el._tab || "risk"); Motion.slide(el.querySelector(".detail"), true, { dur: 320 }); }
+      else { Motion.slide(el.querySelector(".detail"), false); el._detailOpen = false; el.querySelector("[data-more]").setAttribute("aria-expanded", "false"); }
     });
-    el.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => openDetail(el, b.dataset.tab)));
+    // вкладки разной высоты: блок доезжает до новой, а не прыгает
+    el.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+      if (el._detailOpen && el._tab === b.dataset.tab) return;
+      Motion.morph(el.querySelector(".detail"), () => openDetail(el, b.dataset.tab));
+    }));
     el.querySelector(".tabs").addEventListener("keydown", (e) => {
       if (!["ArrowRight", "ArrowLeft"].includes(e.key)) return;
       const tabs = [...el.querySelectorAll("[data-tab]")], i = tabs.indexOf(document.activeElement);
@@ -883,7 +909,7 @@
 
   function openDetail(el, tab) {
     const det = el.querySelector(".detail");
-    det.hidden = false; el._detailOpen = true; el._tab = tab;
+    Motion.settle(det); det.hidden = false; el._detailOpen = true; el._tab = tab;
     el.querySelector("[data-more]").setAttribute("aria-expanded", "true");
     el.querySelectorAll("[data-tab]").forEach((b) => { b.setAttribute("aria-selected", String(b.dataset.tab === tab)); b.tabIndex = b.dataset.tab === tab ? 0 : -1; });
     el.querySelectorAll("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== tab));
@@ -954,12 +980,12 @@
   function resizePlots() { document.querySelectorAll(".plot").forEach((p) => { if (p.data && p.offsetParent) Plotly.Plots.resize(p); }); }
 
   function plotEquity(el, r) {
-    const p = el.querySelector('[data-plot="eq"]'); if (!p) return;
+    const p = el.querySelector('[data-plot="eq"]'); if (!p) return null;
     const x = r.equity.map((e) => e.date);
     const s = r.equity.map((e) => e.equity), b = r.equity.map((e) => e.benchmark), cash = r.spec.initial_cash;
     const lo = Math.min(...s, ...b, cash), hi = Math.max(...s, ...b, cash), pad = (hi - lo) * 0.08 || cash * 0.02;
     const benchOn = el.querySelector("[data-bench]")?.getAttribute("aria-pressed") !== "false";
-    Plotly.react(p, [
+    const drawn = Plotly.react(p, [
       { x, y: s, name: "Стратегия", line: { color: C.mint, width: 2 }, hovertemplate: "%{y:,.0f} ₽" },
       { x, y: b, name: "Buy & Hold", line: { color: C.bench, width: 1.3, dash: "dash" }, hovertemplate: "%{y:,.0f} ₽", visible: benchOn },
     ], { ...BASE, height: p.clientHeight || 260,
@@ -969,6 +995,7 @@
       annotations: [{ xref: "paper", x: 1, y: cash, yanchor: "top", xanchor: "right", text: `старт ${rub(cash)}`, showarrow: false, yshift: -2,
         font: { size: 10, color: C.muted } }] }, CFG);
     syncRange(el, p);
+    return drawn;
   }
 
   // просадка: насколько капитал ниже своего прошлого максимума, в процентах
@@ -1484,7 +1511,7 @@
         if (changed) $("lookReset").addEventListener("click", () => { look.colors = { dark: {}, light: {} }; saveLook(); applyTheme(); redraw(); });
       };
       note();
-      body.querySelectorAll("[data-theme-set]").forEach((b) => b.addEventListener("click", () => { setTheme(b.dataset.themeSet); redraw(); }));
+      body.querySelectorAll("[data-theme-set]").forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.themeSet, redraw)));
       $("swSeason").addEventListener("click", (e) => { if (window.Season) Season.set(flip(e)); });
       $("thPreset").addEventListener("change", (e) => { look.preset = e.target.value; look.colors = { dark: {}, light: {} }; saveLook(); applyTheme(); redraw(); });
       $("acMode").addEventListener("change", (e) => {
@@ -1831,7 +1858,12 @@
       if (!el.querySelector('[data-pane="price"]').hidden) plotPrice(el, el._r, el._pv || "price");
     });
   }
-  function setTheme(t) { try { localStorage.setItem("msa_theme", t); } catch (_) {} applyTheme(); }
+  function setTheme(t, after) {
+    try { localStorage.setItem("msa_theme", t); } catch (_) {}
+    const run = () => { applyTheme(); if (after) after(); };
+    // цвета перетекают одним кадром на всю страницу; где браузер этого не умеет, тема меняется сразу
+    if (document.startViewTransition && !Motion.still()) document.startViewTransition(run); else run();
+  }
   sysLight.addEventListener("change", () => { if ((localStorage.getItem("msa_theme") || "system") === "system") applyTheme(); });
 
   // =================== восстановление диалога ===================

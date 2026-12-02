@@ -723,6 +723,110 @@ html.rail .toast { left: calc(50% + var(--rail) / 2); }
   .understood > summary { flex-wrap: wrap; }
   .understood .u-line { flex-basis: 100%; order: 3; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 }
+/* ===================== движение: общий ритм, выходы, нажатия ===================== */
+/* Одни и те же кривые на весь интерфейс: появление тормозит к концу, уход разгоняется, перестроение идёт симметрично.
+   Всё, что появлялось с анимацией, теперь и уходит с ней: display переключается в конце перехода (allow-discrete),
+   в браузерах без этой возможности блок просто скрывается сразу, как раньше.
+   Новые анимации заполняются только назад (backwards): после конца на элементе не остаётся transform. */
+:root { --e-out: cubic-bezier(.22,1,.36,1); --e-in: cubic-bezier(.4,0,1,1); --e-io: cubic-bezier(.65,0,.35,1); }
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes drop-in { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
+@keyframes pop-out { to { opacity: 0; transform: scale(.97); } }
+
+/* затемнение, окно настроек, панель подробностей, диалог подтверждения */
+.scrim, .side-scrim, .modal { transition: opacity .18s ease, display .18s allow-discrete; }
+.scrim[hidden], .side-scrim[hidden], .modal[hidden] { opacity: 0; pointer-events: none; }
+.scrim:not([hidden]), .side-scrim:not([hidden]) { animation: fade-in .2s ease backwards; }   /* без удержания конца: иначе переход ухода не стартует */
+.modal:not([hidden]) { animation: fade-in .18s ease backwards; }
+.modal-card { transition: scale .18s var(--e-in), translate .18s var(--e-in); }
+.modal:not([hidden]) .modal-card { animation: pop-in .28s var(--e-out) backwards; }
+.modal[hidden] .modal-card { scale: .97; translate: 0 4px; }
+.setwin { transition: opacity .16s var(--e-in), scale .16s var(--e-in), translate .16s var(--e-in), display .16s allow-discrete; }
+.setwin:not([hidden]) { animation: win-in .3s var(--e-out) backwards; }
+.setwin[hidden] { opacity: 0; scale: .98; translate: 0 6px; pointer-events: none; }
+.drawer { animation: slide .34s var(--e-out) backwards; transition: opacity .18s var(--e-in), translate .18s var(--e-in), display .18s allow-discrete; }
+.drawer[hidden] { opacity: 0; translate: 28px 0; pointer-events: none; }
+.drawer-body > * { animation: rise-in .36s var(--e-out) .06s backwards; }
+
+/* выпадающие меню */
+.menu-list { transform-origin: 100% 0; transition: opacity .12s var(--e-in), scale .12s var(--e-in), display .12s allow-discrete; }
+.menu-list:not([hidden]) { animation: drop-in .2s var(--e-out) backwards; }
+.menu-list[hidden] { opacity: 0; scale: .97; pointer-events: none; }
+.run-menu { animation: pop-in .18s var(--e-out) backwards; }
+.run-menu.leaving { animation: pop-out .13s var(--e-in) forwards; pointer-events: none; }
+.model-menu { transform-origin: 85% 100%; transition: opacity .15s var(--e-in), scale .15s var(--e-in), translate .15s var(--e-in), display .15s allow-discrete; }
+.model-menu:not([hidden]) { animation: uw-in .32s var(--e-out) backwards; }
+.model-menu[hidden] { opacity: 0; scale: .985; translate: 0 6px; pointer-events: none; }
+
+/* кнопка «к последнему сообщению» и подсказка над полем ввода */
+.to-bottom { transition: opacity .2s ease, translate .26s var(--e-out), scale .26s var(--e-out), border-color .15s ease, display .2s allow-discrete; }
+.to-bottom[hidden] { opacity: 0; translate: 0 8px; scale: .9; pointer-events: none; }
+@starting-style { .to-bottom:not([hidden]) { opacity: 0; translate: 0 8px; scale: .9; } }
+.to-bottom:active { scale: .92; }
+.scope-hint:not([hidden]) { animation: rise-in .26s var(--e-out) backwards; }
+
+/* сообщения: реплика вырастает из поля ввода, ответ всплывает следом */
+@keyframes bubble-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+.msg.user { animation: none; }
+.msg.user .u-bubble { animation: bubble-in .36s var(--e-out) backwards; transform-origin: 100% 100%; }
+.msg.agent { animation: rise-in .38s var(--e-out) .05s backwards; }
+.err-card, .confirm { animation: rise-in .32s var(--e-out) backwards; }
+details.steps { animation: fade-in .3s ease backwards; }
+details.steps.closing > summary svg { transform: rotate(-90deg); }
+.a-body .linkish svg, details.steps > summary svg, .steps.live .st-chev, .more-btn svg { transition: transform .26s var(--e-out); }
+
+/* отчёт: карточка всплывает, её части приходят по очереди сверху вниз */
+.ap.reveal { animation: rise-in .46s var(--e-out) backwards; }
+.ap.reveal > *, .ap.grow > * { animation: rise-in .46s var(--e-out) backwards; }
+.ap.reveal > :nth-child(1), .ap.grow > :nth-child(1) { animation-delay: .04s; }
+.ap.reveal > :nth-child(2), .ap.grow > :nth-child(2) { animation-delay: .09s; }
+.ap.reveal > :nth-child(3), .ap.grow > :nth-child(3) { animation-delay: .14s; }
+.ap.reveal > :nth-child(4), .ap.grow > :nth-child(4) { animation-delay: .19s; }
+.ap.reveal > :nth-child(5), .ap.grow > :nth-child(5) { animation-delay: .24s; }
+.ap.reveal > :nth-child(n+6), .ap.grow > :nth-child(n+6) { animation-delay: .29s; }
+.ap.collapsed { transition: border-color .15s ease, background-color .15s ease; }
+.pane:not([hidden]) { animation: rise-in .3s var(--e-out) backwards; }
+
+/* приветствие: строки и примеры приходят по очереди */
+@keyframes signal-in { from { opacity: 0; transform: scale(.86); } }
+.intro > :not(.ex-groups), .ex-group > * { animation: rise-in .5s var(--e-out) backwards; }
+.intro > .intro-signal { animation: signal-in .6s var(--e-out) backwards; }
+.intro h1 { animation-delay: .05s; } .intro-sub { animation-delay: .1s; } .intro > .llm-off { animation-delay: .14s; }
+.ex-group > :nth-child(1) { animation-delay: .16s; } .ex-group > :nth-child(2) { animation-delay: .2s; }
+.ex-group > :nth-child(3) { animation-delay: .24s; } .ex-group > :nth-child(4) { animation-delay: .28s; }
+.ex-group > :nth-child(n+5) { animation-delay: .32s; }
+
+/* подсказки-продолжения над полем ввода */
+.chip { animation: rise-in .32s var(--e-out) backwards; }
+.chip:nth-child(2) { animation-delay: .05s; } .chip:nth-child(3) { animation-delay: .1s; }
+
+/* всплывающие подписи: появляются с короткой задержкой, не мелькают при проходе курсора */
+html.rail .side [data-tip]:hover::after, html.rail .side [data-tip]:focus-visible::after, .top [data-tip]:hover::after,
+.term:hover::after, .term:focus::after { animation: fade-in .14s ease .22s backwards; }
+
+/* нажатие: кнопка чуть проседает под пальцем */
+.side-btn, .example, .chip, .btn-mint, .btn-ghost, .more-btn, .side-item, .x, .act, .model-btn, .setnav-list button {
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease, transform .15s ease,
+    filter .15s ease, box-shadow .2s ease, scale .14s ease; }
+.side-btn:active, .example:active, .side-item:active, .more-btn:active { scale: .985; }
+.chip:active, .btn-mint:active, .btn-ghost:active, .model-btn:active, .setnav-list button:active { scale: .97; }
+.x:active, .act:active { scale: .92; }
+.side-item:has(.del:active) { scale: none; }
+.side-item .del { transition: opacity .15s ease, background-color .15s ease, color .15s ease; }
+.send { transition: opacity .2s ease; }                        /* положением кнопки управляет пружина, здесь только доступность */
+
+/* колонка слева, мобильная панель, служебное сообщение */
+.shell { transition: grid-template-columns .28s var(--e-out); }
+.toast { transition: opacity .2s ease, transform .3s var(--e-out); }
+@media (max-width: 760px) {
+  .side { transition: transform .32s var(--e-out); }
+  .setwin:not([hidden]) { animation: fade-in .2s ease backwards; }
+}
+
+/* смена темы: страница перетекает из старых цветов в новые одним кадром */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; animation-timing-function: ease; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 }
