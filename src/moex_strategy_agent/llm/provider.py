@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
 import re
 import time
 import uuid
 from dataclasses import dataclass, field
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -24,10 +26,26 @@ class LLMError(Exception):
     По kind агент объясняет человеку, что именно чинить: ключ, сеть (часто VPN) или ждать.
     """
 
-    def __init__(self, message: str, retryable: bool = True, kind: str = "other"):
+    def __init__(self, message: str, retryable: bool = True, kind: str = "other",
+                 retry_after: float | None = None):
         super().__init__(message)
         self.retryable = retryable
         self.kind = kind
+        self.retry_after = retry_after
+
+
+def _retry_after(response: httpx.Response) -> float | None:
+    header = response.headers.get("Retry-After")
+    if not header:
+        return None
+    try:
+        delay = float(header)
+    except ValueError:
+        try:
+            delay = parsedate_to_datetime(header).timestamp() - time.time()
+        except (ValueError, TypeError, OverflowError):
+            return None
+    return max(0.0, delay) if math.isfinite(delay) else None
 
 
 def _net_kind(e: Exception) -> str:
@@ -206,7 +224,8 @@ class OpenAICompatibleClient:
             raise LLMError(f"{self.name}: сеть ({e.__class__.__name__})", kind=_net_kind(e)) from e
         if r.status_code == 429 or r.status_code >= 500:
             raise LLMError(f"{self.name}: HTTP {r.status_code}", retryable=True,
-                           kind="limit" if r.status_code == 429 else "server")
+                           kind="limit" if r.status_code == 429 else "server",
+                           retry_after=_retry_after(r))
         if r.status_code >= 400:
             raise LLMError(f"{self.name}: HTTP {r.status_code} {r.text[:200]}", retryable=False,
                            kind="auth" if r.status_code in (401, 403) else "other")

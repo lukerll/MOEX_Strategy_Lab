@@ -9,9 +9,9 @@ active: gigachat
 fallback: [openrouter, groq, zai]
 
 providers:
-  gigachat:
+  gigachat: &gigachat_common
     kind: openai_compatible
-    base_url: https://gigachat.devices.sberbank.ru/api/v1
+    base_url: https://api.giga.chat/v1
     model: GigaChat-2-Max          # GigaChat-2 (Lite) дешевле, но хуже собирает вложенные правила
     auth: gigachat_oauth           # ключ авторизации меняется на access token на 30 минут
     oauth_url: https://ngw.devices.sberbank.ru:9443/api/v2/oauth
@@ -23,10 +23,16 @@ providers:
     timeout_s: 30                  # ответ модели; соединение отдельно, не дольше 8 с
     price_rub_per_1k_tokens: 0.65   # 1 950 ₽ за 3 млн токенов Max; во Freemium 25 млн бесплатно
 
+  # Тот же ключ и сертификат, другая модель. Не входит в цепочку агента.
+  gigachat_pro:
+    <<: *gigachat_common
+    model: GigaChat-2-Pro
+    price_rub_per_1k_tokens: 0.5
+
   openrouter:
     kind: openai_compatible
     base_url: https://openrouter.ai/api/v1
-    model: qwen/qwen3-235b-a22b:free
+    model: z-ai/glm-5.3:free
     api_key_env: OPENROUTER_API_KEY
     tools_style: tools
     price_rub_per_1k_tokens: 0.0
@@ -34,7 +40,7 @@ providers:
   groq:
     kind: openai_compatible
     base_url: https://api.groq.com/openai/v1
-    model: llama-3.3-70b-versatile
+    model: openai/gpt-oss-120b
     api_key_env: GROQ_API_KEY
     tools_style: tools
     price_rub_per_1k_tokens: 0.0

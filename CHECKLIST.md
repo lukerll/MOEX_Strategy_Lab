@@ -35,7 +35,7 @@
 | Состояние и память переживают перезапуск | SQLite: сессии, сообщения, запуски, избранное | `test_restart_keeps_sessions_and_research`, `test_state_survives_restart` |
 | HTTP API и запуск одной командой | FastAPI, `python -m moex_strategy_agent`, Docker | `tests/integration/test_api.py` |
 | Защита от prompt injection с демонстрацией атаки | Фильтр входа, очистка внешних текстов, отравленная новость в демо-ленте | `test_attack_is_stopped_before_the_model`, `test_news_injection_is_flagged_and_never_reaches_llm`, `test_injection_in_clarification_answer_is_blocked` |
-| Eval-набор от 15 сценариев с LLM-судьёй | 38 сценариев по три прогона, `evals/run_evals.py --live` | Проверки кодом, отдельный судья Groq для объяснений. Отчёт и записи в `evals/reports/runs/` |
+| Eval-набор от 15 сценариев с LLM-судьёй | 38 сценариев по три прогона, `evals/run_evals.py --live` | Проверки кодом, отдельная модель GigaChat-2-Pro для объяснений. Отчёт и записи в `evals/reports/runs/` |
 | Трассировка и стоимость | `telemetry/tracing.py`, `/api/traces/{id}`, `/api/usage` | `test_usage_counts_model_calls` |
 | Смена провайдера конфигом | `configs/providers.yaml`, `MSA_PROVIDER` | `test_provider_fallback_chain` |
 

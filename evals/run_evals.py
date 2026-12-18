@@ -27,7 +27,7 @@ from moex_strategy_agent.llm.provider import LLMError, build_client  # noqa: E40
 from moex_strategy_agent.persistence.database import Database  # noqa: E402
 from moex_strategy_agent.persistence.repository import Repository  # noqa: E402
 
-from evals.judge import Reviewer, select_reviewer  # noqa: E402
+from evals.judge import Reviewer, calibrate_reviewer, check_reviewer, select_reviewer  # noqa: E402
 from moex_strategy_agent.data.moex_client import reset_breaker  # noqa: E402
 from moex_strategy_agent.data import news_client  # noqa: E402
 
@@ -295,6 +295,11 @@ def main() -> int:
     ap.add_argument("--runs", type=int, default=3, help="повторов каждого сценария")
     ap.add_argument("--judge", action=argparse.BooleanOptionalAction, default=None,
                     help="проверка текста другой моделью; по умолчанию только с --live")
+    judge_mode = ap.add_mutually_exclusive_group()
+    judge_mode.add_argument("--check-judge", action="store_true", help="проверить доступ к судье на двух примерах")
+    judge_mode.add_argument("--calibrate-judge", action="store_true", help="сверить оценки судьи с контрольными ответами")
+    ap.add_argument("--judge-cases", type=Path, default=ROOT / "evals" / "judge_cases.yaml",
+                    help="файл размеченных ответов для --calibrate-judge")
     ap.add_argument("--judge-provider", help="провайдер судьи из configs/providers.yaml")
     ap.add_argument("--only", help="id сценариев через запятую")
     ap.add_argument("--out", help="новая папка для отчёта")
@@ -306,15 +311,22 @@ def main() -> int:
     if not args.live and args.data != "demo":
         ap.error("без --live доступны только демо-данные")
     settings = load_settings({"data": {"mode": args.data}})
-    provider = (args.provider or settings.active_provider) if args.live else "gigachat"
+    provider = (args.provider or settings.active_provider) if args.live or args.check_judge or args.calibrate_judge else "gigachat"
     os.environ["MSA_PROVIDER"] = provider
     settings.providers["active"], settings.providers["fallback"] = provider, []
     try:
         model = settings.provider_conf(provider)["model"]
+        if args.check_judge or args.calibrate_judge:
+            reviewer = select_reviewer(settings, args.judge_provider)
+            if args.check_judge:
+                return check_reviewer(reviewer)
+            now = datetime.now(timezone.utc)
+            out = Path(args.out).resolve() if args.out else ROOT / "evals" / "reports" / "runs" / f"judge-{now:%Y%m%d-%H%M%S-%f}"
+            return calibrate_reviewer(reviewer, args.judge_cases, out)
         if args.live:
             build_client(provider, settings.provider_conf(provider))
         reviewer = select_reviewer(settings, args.judge_provider) if args.live and args.judge is not False else None
-    except (LLMError, KeyError, ValueError) as exc:
+    except (LLMError, KeyError, ValueError, OSError, yaml.YAMLError) as exc:
         ap.error(str(exc))
     if not args.live:
         import httpx
@@ -344,6 +356,8 @@ def main() -> int:
             results.append(r)
             mark = "OK" if r["passed"] else "FAIL"
             print(f"[{mark}] {r['id']} {attempt}/{args.runs}, {r['latency_ms']} мс, судья: {r['judge']['status']}", flush=True)
+            if r["judge"]["status"] == "error":
+                print(f"  Ошибка судьи: {r['judge'].get('reason', 'неизвестно')}", flush=True)
             for c in r["checks"]:
                 if not c["ok"]:
                     print(f"  {c['check']}: {c['detail']}", flush=True)

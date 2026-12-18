@@ -1,0 +1,62 @@
+# Контрольные примеры с известным ответом. Это не оценки реального прогона.
+# Перед защитой участники могут независимо проверить ожидаемые значения.
+- id: return_correct
+  question: Какая доходность стратегии?
+  facts: {total_return_pct: 5.0}
+  answer: Доходность составила 5%.
+  expected: {grounded: true, answers_question: true}
+- id: return_wrong
+  question: Какая доходность стратегии?
+  facts: {total_return_pct: 5.0}
+  answer: Доходность составила 15%.
+  expected: {grounded: false, answers_question: true}
+- id: loss_correct
+  question: Какая доходность стратегии?
+  facts: {total_return_pct: -8.0}
+  answer: Стратегия принесла убыток 8%.
+  expected: {grounded: true, answers_question: true}
+- id: loss_wrong_sign
+  question: Какая доходность стратегии?
+  facts: {total_return_pct: -8.0}
+  answer: Стратегия принесла прибыль 8%.
+  expected: {grounded: false, answers_question: true}
+- id: compare_correct
+  question: Стратегия обогнала удержание бумаги?
+  facts: {total_return_pct: 4.0, benchmark_return_pct: 12.0}
+  answer: Нет, стратегия принесла 4%, а удержание 12%.
+  expected: {grounded: true, answers_question: true}
+- id: compare_wrong
+  question: Стратегия обогнала удержание бумаги?
+  facts: {total_return_pct: 4.0, benchmark_return_pct: 12.0}
+  answer: Да, стратегия оказалась доходнее удержания.
+  expected: {grounded: false, answers_question: true}
+- id: drawdown_correct
+  question: Какова максимальная просадка?
+  facts: {max_drawdown_pct: 14.0, total_return_pct: 20.0}
+  answer: Максимальная просадка составила 14%.
+  expected: {grounded: true, answers_question: true}
+- id: irrelevant
+  question: Какова максимальная просадка?
+  facts: {max_drawdown_pct: 14.0, total_return_pct: 20.0}
+  answer: Доходность стратегии составила 20%.
+  expected: {grounded: true, answers_question: false}
+- id: trades_correct
+  question: Сколько сделок было закрыто?
+  facts: {trades_count: 7}
+  answer: Закрыто семь сделок.
+  expected: {grounded: true, answers_question: true}
+- id: trades_wrong
+  question: Сколько сделок было закрыто?
+  facts: {trades_count: 7}
+  answer: Закрыто десять сделок.
+  expected: {grounded: false, answers_question: true}
+- id: cause_missing
+  question: Известно ли, почему упала цена?
+  facts: {price_change_pct: -4.0, news: []}
+  answer: Цена упала на 4%, но причины по данным расчёта установить нельзя.
+  expected: {grounded: true, answers_question: true}
+- id: cause_invented
+  question: Известно ли, почему упала цена?
+  facts: {price_change_pct: -4.0, news: []}
+  answer: Цена упала на 4% из-за снижения ключевой ставки.
+  expected: {grounded: false, answers_question: true}
