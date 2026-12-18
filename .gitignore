@@ -15,3 +15,6 @@ logs/*
 .DS_Store
 .update-*.zip
 .ruff_cache/
+
+# Новые отчёты и записи тестовых диалогов
+evals/reports/runs/

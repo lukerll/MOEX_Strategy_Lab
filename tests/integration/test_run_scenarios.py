@@ -1,6 +1,7 @@
 """Пять сценариев ДЗ 2 проходят через API, а без фильтра атака видна."""
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -10,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def _run(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, str(ROOT / "run_scenarios.py"), "--runs", "1", *args],
-                          capture_output=True, text=True, timeout=300, cwd=ROOT)
+                          capture_output=True, text=True, encoding="utf-8", timeout=300, cwd=ROOT,
+                          env={**os.environ, "PYTHONIOENCODING": "utf-8"})
 
 
 def test_all_five_scenarios_pass():

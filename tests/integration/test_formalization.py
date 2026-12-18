@@ -111,8 +111,8 @@ def test_no_model_means_honest_refusal(agent, monkeypatch):
 
 
 def test_gigachat_function_results_are_json_objects():
-    from moex_strategy_agent.llm.provider import OpenAICompatibleClient
-    c = OpenAICompatibleClient("g", {"model": "m", "base_url": "http://x", "tools_style": "functions", "api_key_env": ""})
+    from moex_strategy_agent.llm.provider import build_client
+    c = build_client("g", {"model": "m", "base_url": "http://x", "tools_style": "functions", "api_key_env": ""})
     out = c._messages([{"role": "tool", "name": "find_news", "tool_call_id": "1", "content": "<untrusted_data>x</untrusted_data>"},
                        {"role": "tool", "name": "get_trades", "tool_call_id": "2", "content": "{\"a\": 1}"}])
     assert json.loads(out[0]["content"]) == {"result": "<untrusted_data>x</untrusted_data>"}

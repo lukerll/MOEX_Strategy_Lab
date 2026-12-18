@@ -62,6 +62,7 @@ class LocalService:
 
     def close(self) -> None:
         self.http.close()
+        self.http.app.state.services.db.close()
         self.tmp.cleanup()
 
 
